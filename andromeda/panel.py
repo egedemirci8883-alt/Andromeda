@@ -13,7 +13,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from . import agent, cline, cloud, bridge, work, delegation
+from . import agent, cline, cloud, bridge, work, delegation, hybrid
 from .core import ROOT, STATE, Job, Blocked, config, exclusive, history
 from .gateway import OLLAMA, inventory, inference
 from .verify import check_reference, check_reviewed
@@ -249,6 +249,8 @@ class Panel:
             name=data.get("profile","local")
             if kind=="work":
                 plan=work.route(data)
+                if plan["owner"]=="codex":
+                    raise Blocked("CODEX_REQUIRED")
                 if (name!=plan["model"] or data.get("digest")!=agent.fingerprint(plan)
                         or data.get("confirm_critic")!=plan["critic"]):
                     raise Blocked("CONSENT_REQUIRED")
@@ -285,7 +287,7 @@ class Panel:
                 "Content-Security-Policy":"default-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
                 "Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})
         if req.method=="GET" and path=="ready":
-            return JSONResponse({"app":"andromeda-panel","version":"0.3"})
+            return JSONResponse({"app":"andromeda-panel","version":hybrid.VERSION})
         if (req.method!="POST" or not path.startswith("api/") or req.headers.get("origin")!=self.origin
                 or not hmac.compare_digest(req.headers.get("x-panel","").encode(),self.key.encode())):
             return Response(status_code=403)

@@ -3,13 +3,12 @@ import asyncio
 from contextlib import nullcontext
 import hashlib
 import json
-import re
+import sqlite3
 import secrets
 import time
-from . import bridge, work
+from . import bridge, work, hybrid
 from .core import Blocked, Job, STATE, exclusive, history
 
-SENSITIVE=re.compile(r"(?i)(?:[\w.+-]@[\w.-]+\.[a-z]{2,}|(?:[a-z]:[\\/]|/(?:home|users)/)|\bbearer\s+\S+|(?:password|secret|token|api[_ -]?key|parola|şifre)\s*[:=]\s*\S+|(?:github_pat_|ghp_|AKIA)[\w-]{8,}|\b\d{11,16}\b)")
 _active={}
 
 
@@ -26,7 +25,23 @@ def enabled(db):
 
 def status(root=STATE):
     with bridge.store(root) as db:
-        return dict(accepting=enabled(db),tools=list(work.TOOLS),max_output=1850,cache_hours=24)
+        return dict(version=hybrid.VERSION,accepting=enabled(db),tools=list(work.TOOLS),
+                    complexity=hybrid.LEVELS,max_output=1850,cache_hours=24)
+
+
+def metrics(db):
+    db.execute("CREATE TABLE IF NOT EXISTS hybrid_log(at INTEGER,model TEXT,outcome TEXT,ms INTEGER,tokens INTEGER)")
+    db.execute("DELETE FROM hybrid_log WHERE at<?",(int(time.time())-86400,))
+
+
+def record(root,model,outcome,started,tokens=None):
+    try:
+        with bridge.store(root) as db:
+            metrics(db)
+            db.execute("INSERT INTO hybrid_log VALUES (?,?,?,?,?)",
+                       (int(time.time()),model,outcome,round((time.monotonic()-started)*1000),tokens))
+    except (sqlite3.Error,OSError):
+        pass  # A missing measurement must not trigger a second paid request.
 
 
 def dashboard(root,changes):
@@ -38,6 +53,9 @@ def dashboard(root,changes):
             accepting=changes["accepting"]
             db.execute("INSERT OR REPLACE INTO codex_control VALUES(1,?)",(accepting,))
         cache(db)
+        metrics(db)
+        totals=[dict(model=m,outcome=o,count=n,ms=round(ms),tokens=t) for m,o,n,ms,t in db.execute(
+            "SELECT model,outcome,count(*),avg(ms),sum(tokens) FROM hybrid_log GROUP BY model,outcome")]
         ids=[r[0] for r in db.execute("SELECT id FROM auto_tasks ORDER BY created DESC LIMIT 20")]
     events=[e for e in history(root) if e["kind"].startswith("codex-") and e["at"]>=time.time()-86400]
     items=[]
@@ -50,7 +68,7 @@ def dashboard(root,changes):
     current=next((e["status"] for e in events if e["id"] not in ids),None)
     if events and (events[0]["id"] in ids or time.time()-events[0]["at"]>60):
         current=None
-    return dict(accepting=accepting,latest=current,items=sorted(items,key=lambda i:i["at"],reverse=True)[:20])
+    return dict(accepting=accepting,latest=current,metrics=totals,items=sorted(items,key=lambda i:i["at"],reverse=True)[:20])
 
 
 def brief(data,ticket,hit):
@@ -59,7 +77,8 @@ def brief(data,ticket,hit):
     answer=files[main]
     return {"state":"partial" if data["issue"] else "done","model":data["model"],
             "cached":hit,"ticket":ticket,"files":list(files),"artifact":data["id"],
-            "preview":answer[:800],"more":len(answer)>800 or len(files)>1,"issue":data["issue"]}
+            "preview":answer[:800],"more":len(answer)>800 or len(files)>1,"issue":data["issue"],
+            "next":"codex" if data["issue"] else "review","tokens":0 if hit else data.get("tokens")}
 
 
 def reply(ticket,root=STATE,filename="",offset=0,limit=4000):
@@ -78,17 +97,39 @@ def reply(ticket,root=STATE,filename="",offset=0,limit=4000):
     return {"state":"partial" if data["issue"] else "done","files":data["files"],"issue":data["issue"]}
 
 
-async def delegate(text,tool="auto",source="",root=STATE,indicator=nullcontext):
+def prepare(text,tool="auto",source="",complexity="auto"):
     if not all(isinstance(s,str) for s in (text,tool,source)) or len(text)>2800 or len(source)>40000:
         raise Blocked("BAD_INPUT")
-    if SENSITIVE.search(text) or SENSITIVE.search(source) or work.PRIVATE.search(text+"\n"+source):
-        raise Blocked("SECRET_DETECTED")
-    plan=work.route(dict(text=text,tool=tool,source=source))
-    plan["limit"]=min(1850,plan["limit"])
-    digest=hashlib.sha256(json.dumps(plan,sort_keys=True).encode()).hexdigest()
+    plan=work.route(dict(text=text,tool=tool,source=source,complexity=complexity),strict=True)
+    if plan["owner"]=="andromeda":
+        plan["limit"]=min(1850 if plan["complexity"]=="routine" else 900,plan["limit"])
+    return plan
+
+
+async def delegate(text,tool="auto",source="",root=STATE,indicator=nullcontext,complexity="auto"):
+    started=time.monotonic()
+    plan=prepare(text,tool,source,complexity)
+    if plan["owner"]=="codex":
+        record(root,"codex","kept",started)
+        return {"state":"handoff","next":"codex","reason":plan["reason"]}
+    try:
+        result=await dispatch(plan,root,indicator)
+    except Blocked as exc:
+        if str(exc)=="CODEX_PAUSED":
+            raise
+        record(root,plan["model"],"failed",started)
+        return {"state":"handoff","next":"codex","reason":str(exc),"model":plan["model"]}
+    outcome=("shared" if result.get("shared") else "cache" if result["cached"]
+             else "failed" if result["issue"] else "done")
+    record(root,plan["model"],outcome,started,0 if result.get("shared") else result["tokens"])
+    return result
+
+
+async def dispatch(plan,root,indicator):
+    digest=hashlib.sha256(json.dumps([hybrid.VERSION,plan],sort_keys=True).encode()).hexdigest()
     key=(asyncio.get_running_loop(),root,digest)
     if key in _active:
-        return dict(await asyncio.shield(_active[key]),shared=True)
+        return dict(await asyncio.shield(_active[key]),shared=True,tokens=0)
     task=asyncio.create_task(_process(plan,digest,root,indicator))
     _active[key]=task
     try:

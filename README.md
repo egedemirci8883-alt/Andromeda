@@ -1,8 +1,8 @@
-# Andromeda 0.3.0
+# Andromeda 0.4.0
 
-Görev ajanı
+Hibrit görev dağılımı
 
-İnsan ve Codex sekmeleri, MCP üzerinden görev ve dosya aktarımı, 24 saatlik önbellek ve Windows durum bildirimi eklendi. CSV özetleri yerelde hesaplanıyor.
+Codex zorluk düzeyini bildirir. Qwen kısa yerel metinleri, Lightning özetleri, Super bağımsız taslakları hazırlar. Kritik işler ve başarısız görevler Codex’e döner. On komutluk pilotta hibrit yöntem 253 fazla Codex tokenı kullandı.
 
 
 [Değişiklikler](CHANGELOG.md)

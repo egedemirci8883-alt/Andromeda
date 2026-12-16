@@ -176,8 +176,9 @@ function modelLabel(){
  $('#connection').textContent=remote?'NVIDIA · '+remote:info.connected?'Ollama bağlı':'Ollama kapalı';
  if(page==='work'){
   const configured=Object.values(info.cloud||{}).some(m=>m.configured);
-  $('.online').classList.toggle('ok',configured);
-  $('#connection').textContent=!info.cloud?'NVIDIA':configured?'NVIDIA · yapılandırıldı':'NVIDIA · anahtar gerekli';
+  const local=!!info.models.local?.valid;
+  $('.online').classList.toggle('ok',configured||local);
+  $('#connection').textContent=!info.cloud?'Hibrit':local&&configured?'Qwen + NVIDIA':local?'Yalnızca Qwen':configured?'NVIDIA yapılandırıldı':'Bağlantıları kontrol et';
  }
 }
 function recent(){

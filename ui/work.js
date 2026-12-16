@@ -1,8 +1,10 @@
 'use strict';
 titles.work='Görev ajanı';
-const wModels={auto:'Otomatik seçim',super:'Nemotron Super VL',ultra:'Nemotron Ultra',lightning:'Nemotron Lightning'};
-const wTools={auto:'Göreve göre seç',plan:'Görev planı',study:'Çalışma kartları',csv:'CSV analizi',review:'Kod inceleme',python:'Python aracı',report:'Rapor ve özet'};
+const wModels={auto:'Hibrit seçim',local:'Qwen 4B · yerel',super:'Nemotron Super VL',ultra:'Nemotron Ultra',lightning:'Nemotron Lightning'};
+const wTools={auto:'Göreve göre seç',plan:'Görev planı',study:'Çalışma kartları',csv:'CSV analizi',review:'Kod inceleme',python:'Python aracı',tests:'Test taslağı',report:'Rapor ve özet'};
+Object.assign(errors,{LOCAL_LENGTH:'Yerel yanıt uzunluk sınırına ulaştı.',LOCAL_SCOPE:'Yerel görevler için rapor ve özet türünde en fazla 2.000 karakter kullan.',LOCAL_REVIEW:'Yerel işlem için ikinci model denetimini kapat. Girdi buluta gönderilmedi.',CODEX_REQUIRED:'Bu iş Codex’e ayrıldı.'});
 const wSamples={
+ tests:'Yalnızca 1 ile 5 arasında tam sayı alan bir form için sınır değerlerini kapsayan test senaryoları yaz.',
  plan:'Bir haftada kişisel bir web sitesi hazırlamak için uygulama ve test adımlarını planla.',
  study:'Sonlu otomatlar hakkında 5 soru ve cevap hazırla.',
  csv:'Satış tablosunu analiz et. Eksikleri ve ürün sayısı toplamını yorumla.',
@@ -85,7 +87,7 @@ async function showDecisions(){
  }catch(e){toast(explain(e))}
 }
 async function codexPage(){
- heading('Codex görevleri','Codex, Andromeda’ya verdiğin işleri doğrudan iletir. Bu pencereyi açık tutman gerekmez.');
+ heading('Codex görevleri','Codex işi parçalara ayırır ve zorluğu belirler. Andromeda rutin parçaları işler. Son kontrol Codex’te kalır.');
  modeHeader();
  const v=$('#view'),list=el('div','list'),state=el('strong','','Durum okunuyor…');
  const controls=el('div','editBar'),card=el('div','card codexControl'),jobs=el('div','list');
@@ -93,11 +95,13 @@ async function codexPage(){
  const toggle=button('Bekle',()=>update({accepting:!accepting}),'stop','subtle');
  toggle.id='acceptCodex';toggle.disabled=true;
  controls.append(state,toggle);
- card.append(controls,el('p','','Yalnızca açıkça devredilen görevler NVIDIA’ya gider. Mod değiştirmek görev kabulünü etkilemez. Duraklatmak süren işi kesmez.'),
-   el('small','','Örnek komut'),codebox('Codex’e yaz','Andromeda’ya asal sayı kontrolü için bir Python fonksiyonu yazdır.'));
+ card.append(controls,el('p','','Kısa metinler yerel Qwen’e, özetler Lightning’e, bağımsız taslaklar Super’a gider. Kritik, çok küçük veya başarısız işler Codex’te kalır. Duraklatmak süren işi kesmez.'),
+   codebox('Codex’e yaz','Sistemin tasarımını sen yap. Örnek test senaryolarını Andromeda’ya hazırlat ve denetle.'));
  const stats=el('div','wGrid');
- stats.append(row('reload','24 saat','Aynı görev için önbellek',''),row('spark','800 karakter','Codex’e giden ilk önizleme',''));
- list.append(card,stats,el('h3','wTitle','Son 24 saatteki çıktılar'),jobs);
+ const breakdown=el('div','list');
+ list.append(card,el('h3','wTitle','Son 24 saat · Görev dağılımı'),stats,breakdown,
+  el('p','desc','Tokenlar tamamlanan işlerde modellerin bildirdiği toplam kullanımdır. Codex kota tasarrufu ölçülmüyor.'),
+  el('h3','wTitle','Son çıktılar'),jobs);
  v.append(list);v.scrollTop=0;
  async function update(changes={}){
   if(waiting||!card.isConnected)return;
@@ -111,9 +115,16 @@ async function codexPage(){
    else if(['FAILED','BLOCKED','CANCELLED'].includes(data.latest))state.textContent+=' · Son işlem tamamlanamadı';
    card.classList.toggle('accepting',accepting);
    toggle.disabled=false;toggle.replaceChildren(glyph(accepting?'stop':'right'),document.createTextNode(accepting?'Duraklat':'Devam et'));
-   const signature=JSON.stringify(data.items);
+   const signature=JSON.stringify([data.items,data.metrics]);
    if(signature===last)return;
    last=signature;jobs.replaceChildren();
+   const totals=(...kinds)=>data.metrics.filter(r=>kinds.includes(r.outcome)).reduce((n,r)=>n+r.count,0);
+   stats.replaceChildren(row('spark','Andromeda','Yeni çıktı',String(totals('done'))),row('reload','Tekrar kullanılan','Önbellek veya ortak istek',String(totals('cache','shared'))),
+    row('code','Codex’te kalan','Model çağrısı gerekmedi',String(totals('kept'))),row('back','Geri dönen','Tamamlanamayan işler',String(totals('failed'))));
+   breakdown.replaceChildren();
+   for(const m of data.metrics.filter(x=>x.outcome==='done')){
+    breakdown.append(row('cube',wModels[m.model],m.count+' iş · ortalama '+(m.ms/1000).toFixed(2)+' sn',m.tokens==null?'Bilinmiyor':fmt(m.tokens)+' token'))
+   }
    for(const item of data.items){
     const meta=[wModels[item.model],stamp(item.at),item.tokens!=null?fmt(item.tokens)+' token':''].filter(Boolean).join(' · ');
     jobs.append(row('code',item.title,meta,item.issue?'Kısmi':'Aç',async()=>{
@@ -142,7 +153,7 @@ async function workPage(){
   origin.append(el('span','badge','Codex görevi · '+wState.origin.slice(0,6)),button('Bağlantıyı ayır',()=>{delete wState.origin;workPage()},'x','subtle'));
   card.append(origin)
  }
- row1.append(wSelect('Görev türü',wTools,'tool'),wSelect('NVIDIA modeli',wModels,'model'));
+ row1.append(wSelect('Görev türü',wTools,'tool'),wSelect('Model',wModels,'model'));
  const goal=el('textarea');goal.id='w-goal';goal.maxLength=2800;goal.placeholder=wSamples[wState.tool]||'Örneğin, notlarımdan 8 çalışma kartı oluştur.';goal.value=wState.text;goal.oninput=()=>wState.text=goal.value;
  const source=el('textarea');source.id='w-source';source.maxLength=40000;source.placeholder='İsteğe bağlı metin, kod veya CSV…';source.value=wState.source;source.oninput=()=>wState.source=source.value;
  const samples=el('div','wExamples');
@@ -177,19 +188,19 @@ async function workPage(){
    if(page==='work')wPlan(body,data)
   }catch(e){toast(explain(e))}finally{preview.disabled=false}
  },'spark','primary');
- const auto=button('NVIDIA ile çalıştır',async()=>{
+ const auto=button('Görevi çalıştır',async()=>{
   if(!goal.value.trim())return toast('Önce bir hedef yaz.');
   if(running||loading)return;
   const body={...wState};
   try{
    auto.disabled=true;
    const data=await api('preview',body);
-   if(page==='work')wPlan(body,data,true)
+   if(page==='work'&&auto.isConnected&&JSON.stringify(body)===JSON.stringify(wState))wPlan(body,data,true)
   }catch(e){toast(explain(e))}finally{auto.disabled=false}
  },'spark','primary');
  preview.className='subtle';
  tail.append(preview,auto);
- card.append(el('small','','Çalıştır seçeneği görevi ve eklediğin içeriği NVIDIA’ya gönderir. CSV analizinde yalnızca sütun adları ve özet istatistikler gider. Özel veri ekleme.'));
+ card.append(el('small','','Hibrit seçimde kısa metin düzeltmeleri yerelde kalır. Diğer rutin görevler ve ekleri NVIDIA’ya gidebilir. CSV için yalnızca başlıklar ve istatistikler gider. Özel veri ekleme. Planı göster seçeneği dışarı veri göndermez.'));
  card.append(row1,goal,samples,source,picker,tools,tail);v.append(card);
  const last=el('div','list');v.append(last);v.scrollTop=0;
  try{
@@ -202,26 +213,40 @@ async function workPage(){
   }
  }catch(e){toast(explain(e))}
 }
+function wHandoff(body,reason){
+ const v=$('#view');
+ heading('Codex’e ayrıldı',reason);
+ const bar=el('div','editBar');
+ bar.append(button('Düzenle',workPage,'back','subtle'),button('Codex için taslak hazırla',async()=>{
+  if(transferText&&transferText!==body.text&&!await confirmBox('Taslak değiştirilsin mi?','Önceki aktarım metni değişecek.','Değiştir'))return;
+  transferText=body.text;go('bridge')
+ },'code','primary'));
+ v.append(codebox('Yalnızca görev metni',body.text),el('p','desc','Taslak hazırlamak kota kullanmaz. Ekler aktarılmaz. Codex’e danışmak için sonraki ekranda gönderimi onayla.'),bar);
+ v.scrollTop=0
+}
 function wPlan(body,{plan,digest},start=false){
- const v=$('#view'),count=plan.critic?2:1;
- heading(plan.title,'Görev planını ve NVIDIA’ya iletilecek içeriği kontrol et.');
+ if(plan.owner==='codex')return wHandoff(body,plan.reason);
+ const local=plan.model==='local',sendLabel=local?'Yerelde çalıştır':'NVIDIA’ya gönder · '+(plan.critic?2:1)+' istek';
+ const v=$('#view');
+ heading(plan.title,plan.reason+(local?' İçerik bilgisayarında kalır.':' İçerik NVIDIA’ya gönderilir.'));
  const list=el('div','list');
  list.append(row('cube',wModels[plan.model],plan.tool==='csv'?'Yerel hesaplama ve model yorumu':'Tek model çağrısı',fmt(plan.limit)+' token'));
  list.append(row('folder','Yerel doğrulama ve kayıt',plan.tool==='csv'?'Ham CSV dosyası bilgisayarında kalır. Sütun adları ve özet değerleri gönderilir.':'Çıktı .state/artifacts klasörüne kaydedilir. Kod çalıştırılmaz.',plan.filename));
  if(plan.critic)list.append(row('shield',wModels[plan.critic],'İlk yanıtı ve aynı girdiyi inceler.','1.000 token'));
- v.append(list,codebox('Görev ve veri · NVIDIA',plan.text+(plan.source?'\n\n'+plan.source:'')));
+ v.append(list,codebox(local?'Görev ve veri · Yerel':'Görev ve veri · NVIDIA',plan.text+(plan.source?'\n\n'+plan.source:'')));
  const bar=el('div','editBar'),back=button('Düzenle',workPage,'back','subtle');
  const cancel=button('Durdur',async()=>{if(active)await api('cancel',{ticket:active}).catch(e=>toast(explain(e)))},'stop','subtle');cancel.hidden=true;
- const sendBtn=button('NVIDIA’ya gönder · '+count+' istek',async()=>{
+ const sendBtn=button(sendLabel,async()=>{
   if(running||loading)return;
   busy(true);loading=true;back.hidden=true;sendBtn.disabled=true;cancel.hidden=false;
   try{
    const r=await run({...body,kind:'work',profile:plan.model,confirm:plan.model,confirm_critic:plan.critic,digest},
       d=>sendBtn.textContent=(d.stage||'Başlatılıyor')+' · '+Math.floor(d.seconds)+' sn');
    if(r.artifact)wResult(r.artifact);
-   else toast(r.status==='CANCELLED'?'Görev iptal edildi.':explain(r.reason||r.status))
+   else if(r.status==='CANCELLED')toast('Görev iptal edildi.');
+   else wHandoff(body,explain(r.reason||r.status))
   }catch(e){toast(explain(e))}
-  finally{busy(false);loading=false;active=null;back.hidden=false;cancel.hidden=true;sendBtn.disabled=false;sendBtn.textContent='NVIDIA’ya gönder · '+count+' istek';refresh(false)}
+  finally{busy(false);loading=false;active=null;back.hidden=false;cancel.hidden=true;sendBtn.disabled=false;sendBtn.textContent=sendLabel;refresh(false)}
  },'up','primary');
  bar.append(back,cancel,sendBtn);v.append(bar);v.scrollTop=0
  if(start)sendBtn.click()
