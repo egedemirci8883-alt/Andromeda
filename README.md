@@ -1,8 +1,8 @@
-# Andromeda 0.1.0
+# Andromeda 0.2.0
 
-Yerel pilot
+Masaüstü paneli
 
-Ollama geçidi, model doğrulama, örnek CSV görevi, otomatik testler ve Cline bağlantı denemesi hazırlandı.
+Yerel tarayıcı arayüzü, sohbet ve taslak geçmişi, NVIDIA model seçimi ve istek başına token göstergesi eklendi.
 
 
 [Değişiklikler](CHANGELOG.md)

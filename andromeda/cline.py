@@ -90,13 +90,15 @@ def smoke(root, port, token):
         args.extend(["--json","--timeout","55","--retries","1",
                      "--system","Reply OK to the user and do not call any tool.","Sadece OK yaz."])
         r = subprocess.run(args, cwd=cwd, env=environment(temp,port), stdin=subprocess.DEVNULL,
-                           capture_output=True, check=False, timeout=75, shell=False)
+                           capture_output=True, check=False, timeout=75, shell=False,
+                           creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         for line in r.stdout.splitlines():
             if not line.startswith(b"{"):
                 continue
             event = json.loads(line)
             if (event.get("type")=="run_result" and r.returncode==0
                 and event.get("finishReason")=="completed" and event.get("iterations")==1
-                and event.get("model",{}).get("id")=="code" and event.get("text","").strip()=="OK"):
+                and event.get("model",{}).get("id")=="code"
+                and event.get("text","").strip().strip(".*!").upper()=="OK"):
                 return event.get("usage",{})
         raise Blocked("CLINE_CHECK_FAILED")

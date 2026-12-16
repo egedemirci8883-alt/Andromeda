@@ -63,7 +63,8 @@ def _run(job, task, changes):
             env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
             result = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", *args],
                                     input=data.encode(), capture_output=True, cwd=tmp, env=env,
-                                    timeout=min(10,job.remaining), shell=False)
+                                    timeout=min(10,job.remaining), shell=False,
+                                    creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             return result.returncode, result.stdout.decode(), result.stderr.decode()
 
         job.record("TESTING")

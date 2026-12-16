@@ -30,6 +30,7 @@ class Local:
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app_factory(token, root=job.root)),
             base_url="http://127.0.0.1", headers={"Authorization": "Bearer " + token}, trust_env=False)
         self.tokens = 0
+        self.last_usage = {}
 
     async def chat(self, messages, model="local", **options):
         body = dict(model=model, messages=messages, temperature=0, reasoning_effort="none", **options)
@@ -38,7 +39,10 @@ class Local:
             code = r.json()["error"]["code"]
             raise Blocked(code if code.isupper() and code.isidentifier() else "RELAY_FAILED")
         data = r.json()
-        self.tokens += data.get("usage", {}).get("total_tokens", 0)
+        usage=data.get("usage") or {}
+        self.tokens += usage.get("total_tokens", 0)
+        self.last_usage={"limit":options.get("max_tokens"),**{k:usage[k] for k in
+            ("prompt_tokens","completion_tokens","total_tokens") if type(usage.get(k)) is int}}
         return data["choices"][0]["message"]
 
 
@@ -97,13 +101,13 @@ def check_links(program, tests, required=""):
         raise ValueError("TEST_TARGET_MISMATCH")
 
 
-async def propose(job, agent, goal=None):
+async def propose(job, agent, goal=None, *, attempts=None):
     spec = pilot()
     signature = re.search(r"\b(\w+)\([^()\n]*\)\s+fonksiyon", goal or "", flags=re.I)
     required = signature[1] if signature and signature[1].isidentifier() else ""
     if goal is not None and (not goal.strip() or len(goal)>6000):
         raise Blocked("TASK_LENGTH")
-    for i in range(spec.max_attempts):
+    for i in range(spec.max_attempts if attempts is None else min(spec.max_attempts,attempts)):
         job.record("RUNNING")
         instruction = (spec.goal + "\nReturn one JSON object containing only program and tests as strings. "
                        "Implementation checklist: csv.reader(sys.stdin, strict=True), next(rows,None), "

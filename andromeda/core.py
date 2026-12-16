@@ -35,7 +35,7 @@ class Registry(BaseModel):
         if not profile:
             raise Blocked("UNKNOWN_PROFILE")
         if profile.provider != "ollama":
-            raise Blocked("BILLING_UNVERIFIED")
+            raise Blocked("PANEL_ONLY")
         if not profile.enabled or not profile.digest:
             raise Blocked("PROFILE_DISABLED")
         return profile
