@@ -125,3 +125,10 @@ header{padding:0 14px;gap:7px}.running #feed{padding:18px 16px}.cards{grid-templ
 #compose{padding:15px 12px 12px}.tools button{font-size:12px;padding:0 9px;gap:5px}.tools #send{height:36px;width:36px}
 #hints{gap:7px;margin-top:17px}#hints button{font-size:12px;height:33px;padding:0 10px}#intro p{font-size:16px}
 #privacy{font-size:11px}#chat.running #privacy{display:none}.online{padding:5px;font-size:11px}.me .text{max-width:93%}.message{gap:7px}.message img{width:25px}.row .tile{display:none}h2{font-size:25px}.badge{font-size:11px}}
+.editBar{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.editCard textarea{border:1px solid #364058;border-radius:10px;padding:12px;background:#0b101b;min-height:85px}
+.editCard details{width:100%;min-width:0;color:#afc8e8}.editCard summary{cursor:pointer;font-size:13px}
+.editCard pre,.editDiff pre{max-height:45vh;overflow:auto}
+.editDiff pre span{display:block;min-width:max-content}
+.editDiff .insert{background:#11392f;color:#83f3ce}.editDiff .remove{background:#44242c;color:#ffacba}
+.editCard strong{overflow-wrap:anywhere}

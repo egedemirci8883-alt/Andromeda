@@ -1,8 +1,8 @@
-# Andromeda 0.2.0
+# Andromeda 0.2.1
 
-Masaüstü paneli
+Dosya düzenleyici
 
-Yerel tarayıcı arayüzü, sohbet ve taslak geçmişi, NVIDIA model seçimi ve istek başına token göstergesi eklendi.
+Düzenleyici içeren 0.2 arşivine ayrı bir bakım etiketi verildi. Metin dosyaları için değişiklik önizlemesi, kaydetme onayı ve oturum içi geri alma eklendi.
 
 
 [Değişiklikler](CHANGELOG.md)
