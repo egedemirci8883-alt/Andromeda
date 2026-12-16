@@ -3,7 +3,8 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from mcp.server.mcpserver import MCPServer
-from andromeda.delegation import delegate, reply, status, prepare
+from andromeda.delegation import delegate, reply, status, prepare, submit
+from andromeda import cases
 from andromeda.core import Blocked
 from andromeda.notice import activity
 
@@ -24,6 +25,15 @@ async def andromeda_task(text:str,tool:str="auto",source:str="",complexity:str="
             plan=prepare(text,tool,source,complexity)
             return {k:plan[k] for k in ("owner","reason","tool","model","complexity","limit") if k in plan}
         return await delegate(text,tool,source,indicator=activity,complexity=complexity)
+    except Blocked as exc:
+        return {"error":str(exc),"next":"codex"}
+
+
+@server.tool()
+async def andromeda_cases(theme:str,repair:bool=False)->dict:
+    """For explicitly authorized Turkish routing test suites, supply one public topic. Makes one NVIDIA request, optionally one extra for failed cases only. Returns counts and failed indices. Use reply for senaryolar.csv."""
+    try:
+        return await submit(cases.plan(theme,repair),indicator=activity)
     except Blocked as exc:
         return {"error":str(exc),"next":"codex"}
 

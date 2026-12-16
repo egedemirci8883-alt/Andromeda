@@ -2,6 +2,14 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.5.0 · Yerel doğrulama ve toplu test
+
+* Codex’in kayıtlı MCP sunucusuna bağlanan istemci durum ve önizleme denetimi yapıyor. Masaüstünde bağlantı testi var.
+* Yönlendirme testleri için onlu gruplar, isteğe bağlı tek düzeltme turu ve kısa hata özeti eklendi. Eksik satırlar ayrıca görülebiliyor.
+* İlk grubun sonuç bildirimindeki hata giderildi. Çevrimdışı pakette 63 test geçti.
+* 60 komutluk deneyde Codex kullanımı %7,90 azaldı. Süre ve diğer sağlayıcının token tüketimi arttı. Ayrıntılar [ölçüm raporunda](BENCHMARK.md).
+* Sınır: Dil kalitesi yalnızca örnekleme ile incelendi. Genel bir tasarruf yüzdesi çıkarılamaz.
+
 ## 0.4.0 · Hibrit görev dağılımı
 
 Codex zorluk düzeyini bildirir. Qwen kısa yerel metinleri, Lightning özetleri, Super bağımsız taslakları hazırlar. Kritik işler ve başarısız görevler Codex’e döner. On komutluk pilotta hibrit yöntem 253 fazla Codex tokenı kullandı.

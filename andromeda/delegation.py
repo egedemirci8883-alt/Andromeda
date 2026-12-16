@@ -25,7 +25,7 @@ def enabled(db):
 
 def status(root=STATE):
     with bridge.store(root) as db:
-        return dict(version=hybrid.VERSION,accepting=enabled(db),tools=list(work.TOOLS),
+        return dict(version=hybrid.VERSION,accepting=enabled(db),tools=[*work.TOOLS,"cases"],
                     complexity=hybrid.LEVELS,max_output=1850,cache_hours=24)
 
 
@@ -75,6 +75,12 @@ def brief(data,ticket,hit):
     files=data["files"]
     main=next(iter(files))
     answer=files[main]
+    if "validation" in data:
+        check=data["validation"]
+        return dict(state="partial" if data["issue"] else "done",ticket=ticket,artifact=data["id"],
+                    model=data["model"],cached=hit,tokens=0 if hit else data["tokens"],
+                    passed=check["passed"],failed=check["failed"],fixed=check["fixed"],
+                    requests=0 if hit else check["requests"],next="codex" if data["issue"] else "review")
     return {"state":"partial" if data["issue"] else "done","model":data["model"],
             "cached":hit,"ticket":ticket,"files":list(files),"artifact":data["id"],
             "preview":answer[:800],"more":len(answer)>800 or len(files)>1,"issue":data["issue"],
@@ -107,8 +113,12 @@ def prepare(text,tool="auto",source="",complexity="auto"):
 
 
 async def delegate(text,tool="auto",source="",root=STATE,indicator=nullcontext,complexity="auto"):
-    started=time.monotonic()
     plan=prepare(text,tool,source,complexity)
+    return await submit(plan,root,indicator)
+
+
+async def submit(plan,root=STATE,indicator=nullcontext):
+    started=time.monotonic()
     if plan["owner"]=="codex":
         record(root,"codex","kept",started)
         return {"state":"handoff","next":"codex","reason":plan["reason"]}
@@ -120,7 +130,7 @@ async def delegate(text,tool="auto",source="",root=STATE,indicator=nullcontext,c
         record(root,plan["model"],"failed",started)
         return {"state":"handoff","next":"codex","reason":str(exc),"model":plan["model"]}
     outcome=("shared" if result.get("shared") else "cache" if result["cached"]
-             else "failed" if result["issue"] else "done")
+             else "failed" if result.get("issue") or result["state"]=="partial" else "done")
     record(root,plan["model"],outcome,started,0 if result.get("shared") else result["tokens"])
     return result
 

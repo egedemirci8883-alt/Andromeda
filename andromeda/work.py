@@ -20,7 +20,7 @@ TOOLS = {
     "python":("Python aracı","super","Return only a single, complete Python 3.12 source in a python code fence. Use standard library. No shell, network or deletion. Include an example under a main guard.","arac.py"),
     "csv":("CSV analizi","lightning","Suggest one practical next analysis in Turkish in one sentence. No digits, statistics, headings or claims about observations. Input summarizes one original column per row. Empty numeric metrics indicate nonnumeric columns.","analiz.md"),
 }
-NAMES={t[3] for t in TOOLS.values()}|{"kontrol.md","istatistik.csv","plan.md","kartlar.md","testler.md"}
+NAMES={t[3] for t in TOOLS.values()}|{"kontrol.md","istatistik.csv","plan.md","kartlar.md","testler.md","senaryolar.csv"}
 PRIVATE=re.compile(r"nvapi-|sk-[\w-]{18}|BEGIN [A-Z ]*PRIVATE KEY|(?:password|api[_-]?key|(?:access[_-]?)?token|secret)['\"]?\s*[:=]\s*['\"]?[^\s'\"]+",re.I)
 
 
@@ -175,6 +175,9 @@ def recent(root):
 
 
 async def run(job,plan,progress):
+    if plan["tool"]=="cases":
+        from .cases import generate
+        return await generate(job,plan,progress)
     job.record("RUNNING")
     kind=plan["tool"]
     progress["stage"]="İstatistikler çıkarıldı · Yorum hazırlanıyor" if kind=="csv" else "Model görevi işliyor"

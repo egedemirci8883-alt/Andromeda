@@ -210,6 +210,12 @@ class Panel:
             return {"plan":plan,"digest":agent.fingerprint(plan)}
         if op=="codex":
             return delegation.dashboard(self.root,data)
+        if op=="mcp-check":
+            from .codex_link import check
+            try:
+                return await check()
+            except (OSError,TimeoutError,ValueError,KeyError,IndexError):
+                raise Blocked("MCP_CHECK_FAILED") from None
         if op=="decisions":
             return {"text":(ROOT/"KARARLAR.txt").read_text(encoding="utf-8-sig")}
         if op=="artifacts":

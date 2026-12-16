@@ -4,7 +4,7 @@ import unicodedata
 
 from .core import Blocked
 
-VERSION="0.4"
+VERSION="0.5"
 SENSITIVE=re.compile(r"(?i)(?:[\w.+-]@[\w.-]+\.[a-z]{2,}|(?:[a-z]:[\\/]|/(?:home|users)/)|\bbearer\s+\S+|(?:password|secret|token|api[_ -]?key|parola|şifre)['\"]?\s*[:=]\s*\S+|(?:github_pat_|ghp_|AKIA)[\w-]{8,}|\b\d{11,16}\b)")
 
 
@@ -39,6 +39,11 @@ def classify(goal,source,tool,requested,strict=False,level="auto"):
     if level=="complex":
         return dict(owner="codex",reason="Codex bu işi karmaşık olarak işaretledi.")
     q=normalize(goal)
+    if strict and level=="auto" and not source and (
+        re.search(r"\b(tek (kelime|satir|cumle)|bir kelime|one word|one line|tek nokta)\b",q)
+        or re.search(r"\b([1-9]|10) (farkli )?(turkce )?(regresyon )?(test\b|testi\b|testler|senaryo|ornek komut)",q)
+    ):
+        return dict(owner="codex",reason="Küçük ve tek adımlı iş, devir gerektirmiyor.")
     for pattern,reason in CRITICAL:
         if re.search(pattern,q):
             return dict(owner="codex",reason=reason)

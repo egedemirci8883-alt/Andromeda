@@ -33,7 +33,8 @@ function wResult(data){
  const v=$('#view');
  v.replaceChildren(button('Görev ajanı',workPage,'back','back'),el('h2','',data.title),
   el('p','desc',[wModels[data.model],stamp(data.at),data.tokens!=null?fmt(data.tokens)+' token':'Token toplamı bildirilmedi'].join(' · ')));
- if(data.issue)v.append(el('p','desc','Yerel istatistikler kaydedildi. NVIDIA yorumu alınamadı. '+explain(data.issue)));
+ if(data.validation)v.append(el('p','desc',data.validation.passed+'/10 doğrulandı · '+data.validation.requests+' istek · '+data.validation.local_fixes+' yerel düzeltme · '+data.validation.repaired+' model düzeltmesi'+(data.issue?' · Eksik satırlar '+Object.keys(data.validation.failed).join(', '):'')));
+ else if(data.issue)v.append(el('p','desc','Yerel istatistikler kaydedildi. NVIDIA yorumu alınamadı. '+explain(data.issue)));
  else if(data.critic)v.append(el('p','badge '+(data.audit==='done'?'good':'wait'),data.audit==='done'?wModels[data.critic]+' denetimi tamamlandı':'Ana çıktı kaydedildi. Denetim tamamlanamadı. '+explain(data.audit)));
  if(data.files['arac.py'])v.append(el('p','desc','Python sözdizimi kontrol edildi. Kod çalıştırılmadı.'));
  for(const [name,text] of Object.entries(data.files)){
@@ -94,7 +95,16 @@ async function codexPage(){
  let accepting,waiting=false,last='';
  const toggle=button('Bekle',()=>update({accepting:!accepting}),'stop','subtle');
  toggle.id='acceptCodex';toggle.disabled=true;
- controls.append(state,toggle);
+ const probe=button('MCP bağlantısını sına',async()=>{
+  probe.disabled=true;probe.textContent='Sınanıyor…';
+  try{
+   const result=await api('mcp-check');
+   probe.textContent='MCP '+result.version+' · Önizleme geçti'
+  }catch(e){probe.textContent='Yeniden sına';toast('MCP bağlantısı kurulamadı · '+e.message)}
+  finally{probe.disabled=false}
+ },'reload','subtle');
+ probe.id='probeCodex';
+ controls.append(state,probe,toggle);
  card.append(controls,el('p','','Kısa metinler yerel Qwen’e, özetler Lightning’e, bağımsız taslaklar Super’a gider. Kritik, çok küçük veya başarısız işler Codex’te kalır. Duraklatmak süren işi kesmez.'),
    codebox('Codex’e yaz','Sistemin tasarımını sen yap. Örnek test senaryolarını Andromeda’ya hazırlat ve denetle.'));
  const stats=el('div','wGrid');
