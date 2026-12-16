@@ -1,0 +1,17 @@
+.state/
+__pycache__/
+.venv/
+.env*
+*.pyc
+*.db
+*.log
+*.key
+
+.state/
+*.sqlite*
+*.pem
+*.pfx
+.env*
+*providers.json
+*.zip
+*.local.json

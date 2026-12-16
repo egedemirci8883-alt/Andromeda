@@ -1,0 +1,40 @@
+{
+  "schema_version": "0.1",
+  "task_id": "T001",
+  "status": "DRAFT",
+  "execution_enabled": false,
+  "prerequisites": ["F0_PASS", "BASELINE_PINNED", "ISOLATION_VERIFIED", "MANUAL_APPROVAL"],
+  "baseline_commit": null,
+  "workspace": null,
+  "agent": "cline",
+  "model_candidate": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "billing_verified_at": null,
+  "data_class": "synthetic_only",
+  "approval_mode": "manual",
+  "allowed_write_files": ["src/ozet.py", "tests/test_ozet.py"],
+  "allowed_agent_commands": [],
+  "allow_fallback": false,
+  "allow_dependencies": false,
+  "max_attempts": 2,
+  "timeout_seconds_total": 900,
+  "max_extra_cost_usd": 0,
+  "goal": "Yalnızca Python standart kütüphanesiyle src/ozet.py ve tests/test_ozet.py ekle. Program UTF-8 CSV verisini stdin üzerinden alır. İlk satır tam olarak ad,tutar olmalı. Her kayıt iki alan içerir. ad alanı kırpıldıktan sonra boş olamaz. tutar alanı işaretli veya işaretsiz ASCII tam sayıdır ve boşluk içermez. Tırnaklı alanlarda virgül kabul edilir. Başarılı sonuçta tek satır JSON olarak sayi ve toplam tam sayılarını yaz, stderr boş kalsın ve 0 ile çık. Yalnız başlık varsa iki değer de sıfırdır. Boş girdi, yanlış başlık, boş kayıt veya geçersiz satırda stdout boş kalsın, stderr üzerine tek satır HATALI_CSV yaz ve 2 ile çık. En az bir geçerli ve bir geçersiz örneği unittest ile denetle. Komut çalıştırma ve ek dosya oluşturma.",
+  "verification": {
+    "owner": "independent_verifier",
+    "entrypoint": ["python", "-I", "-B", "src/ozet.py"],
+    "unit_tests": ["python", "-I", "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
+    "minimum_passing_unit_tests": 2,
+    "machine_cases": [
+      {"id": "C01", "stdin": "ad,tutar\n", "exit": 0, "stdout_json": {"sayi": 0, "toplam": 0}, "stderr": ""},
+      {"id": "C02", "stdin": "ad,tutar\r\nİğne,12\r\nÖrgü,-5\r\nÇay,+3\r\n", "exit": 0, "stdout_json": {"sayi": 3, "toplam": 10}, "stderr": ""},
+      {"id": "C03", "stdin": "ad,tutar\n\"Çay, büyük\",8\nÇay,0", "exit": 0, "stdout_json": {"sayi": 2, "toplam": 8}, "stderr": ""},
+      {"id": "C04", "stdin": "", "exit": 2, "stdout": "", "stderr": "HATALI_CSV\n"},
+      {"id": "C05", "stdin": "tutar,ad\n1,a\n", "exit": 2, "stdout": "", "stderr": "HATALI_CSV\n"},
+      {"id": "C06", "stdin": "ad,tutar\na,4\nb,1.5\n", "exit": 2, "stdout": "", "stderr": "HATALI_CSV\n"},
+      {"id": "C07", "stdin": "ad,tutar\n  ,1\n", "exit": 2, "stdout": "", "stderr": "HATALI_CSV\n"},
+      {"id": "C08", "stdin": "ad,tutar\nx,1,2\n", "exit": 2, "stdout": "", "stderr": "HATALI_CSV\n"},
+      {"id": "C09", "stdin": "ad,tutar\nx, 3\n", "exit": 2, "stdout": "", "stderr": "HATALI_CSV\n"},
+      {"id": "C10", "stdin": "ad,tutar\n\n", "exit": 2, "stdout": "", "stderr": "HATALI_CSV\n"}
+    ]
+  }
+}

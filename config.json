@@ -1,0 +1,22 @@
+{
+  "port": 18765,
+  "profiles": {
+    "local": {
+      "provider": "ollama",
+      "model": "qwen3.5:4b",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "enabled": true
+    },
+    "code": {
+      "provider": "ollama",
+      "model": "andromeda-code:4b",
+      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "enabled": false
+    },
+    "super": {
+      "provider": "nvidia",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "enabled": false
+    }
+  }
+}
