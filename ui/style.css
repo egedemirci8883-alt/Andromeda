@@ -98,6 +98,16 @@ pre{font:13px/1.7 Consolas,monospace;padding:15px 17px;color:#cde2fb;overflow:au
 .pending{color:#8ebbf4;font-size:14px;animation:breathe 1.5s infinite alternate}
 .pending.streaming{color:#dbe1ef;font-size:15px;animation:none}
 .source{font-size:12px;color:var(--dim);margin-left:10px}
+.workNav span{font-size:10px;color:#b8a9ff;margin-left:auto;letter-spacing:.4px}.workNav i{color:#b3a7ff}
+.workCard{gap:16px}.wGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%}
+.wLabel{display:grid;gap:7px;color:var(--soft);font-size:13px;min-width:0}
+.wLabel select{width:100%;background:#0c111e;border:1px solid #354155;color:#e3edff;font:inherit;border-radius:10px;padding:12px}
+.wExamples,.wCheck{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:var(--soft);font-size:13px}
+.wExamples button{height:30px;font-size:12px;padding:0 11px}.wCheck input{accent-color:#89caff}
+.wTitle{margin:25px 0 6px}#w-source{font:14px/1.55 Consolas,monospace;min-height:126px}
+.wrapText pre,.bridgeOutput{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+@media(max-width:530px){.wGrid{grid-template-columns:1fr}.workCard{padding:14px}}
+@media(max-height:750px){#sidebar{overflow-y:auto}.brand{min-height:56px}nav{gap:0;margin-top:10px}nav button{height:35px}.divider{margin:12px 5px}#recent{min-height:45px}}
 .tools .model.remote,.tools .model.remote i{color:#cfb8ff}
 .tools #meter{margin-left:auto;font-size:12px;padding:0 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tools .model{margin-left:2px}
@@ -132,3 +142,11 @@ header{padding:0 14px;gap:7px}.running #feed{padding:18px 16px}.cards{grid-templ
 .editDiff pre span{display:block;min-width:max-content}
 .editDiff .insert{background:#11392f;color:#83f3ce}.editDiff .remove{background:#44242c;color:#ffacba}
 .editCard strong{overflow-wrap:anywhere}
+.modeBar{margin-bottom:24px}.agentModes{display:flex;gap:4px;background:#0c101b;border:1px solid var(--line);border-radius:13px;padding:4px}
+.agentModes button{display:flex;align-items:center;gap:8px;border-radius:9px;padding:9px 18px;color:#a9b6ce;font-size:14px}
+.agentModes button[aria-pressed=true]{color:#deeeff;background:#243954;box-shadow:inset 0 0 0 1px #35567a}
+.agentModes button[data-audience=codex][aria-pressed=true]{color:#eee9ff;background:#332957;box-shadow:inset 0 0 0 1px #574287}
+.codexControl{background:linear-gradient(125deg,#1b1b32,#111826);gap:14px;min-width:0}
+.codexControl strong:before{content:'';display:inline-block;margin-right:10px;width:9px;height:9px;border-radius:50%;background:#e6b966}
+.codexControl.accepting strong:before{background:#62dbb7;box-shadow:0 0 12px #62dbb768}
+.codexControl .codebox{width:100%;margin:0}.codexControl pre{white-space:pre-wrap}

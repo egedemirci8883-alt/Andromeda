@@ -1,8 +1,8 @@
-# Andromeda 0.2.1
+# Andromeda 0.3.0
 
-Dosya düzenleyici
+Görev ajanı
 
-Düzenleyici içeren 0.2 arşivine ayrı bir bakım etiketi verildi. Metin dosyaları için değişiklik önizlemesi, kaydetme onayı ve oturum içi geri alma eklendi.
+İnsan ve Codex sekmeleri, MCP üzerinden görev ve dosya aktarımı, 24 saatlik önbellek ve Windows durum bildirimi eklendi. CSV özetleri yerelde hesaplanıyor.
 
 
 [Değişiklikler](CHANGELOG.md)

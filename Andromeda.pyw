@@ -16,43 +16,81 @@ if sys.stdout is None:
 
 
 def launch(address):
+    address+="/#work"
     for location in ("ProgramFiles(x86)","ProgramFiles"):
         exe=Path(os.environ.get(location,"C:/Program Files"))/"Microsoft/Edge/Application/msedge.exe"
         if exe.is_file():
-            subprocess.Popen([str(exe),"--app="+address,"--window-size=1380,912"],cwd=ROOT)
-            return
-    webbrowser.open(address)
+            try:
+                subprocess.Popen([str(exe),"--app="+address,"--window-size=1380,912"],cwd=ROOT)
+                return
+            except OSError:
+                continue
+    if not webbrowser.open(address):
+        ctypes.windll.user32.MessageBoxW(0,address,"Andromeda",64)
+
+
+def ready(address):
+    import httpx
+    with httpx.Client(trust_env=False,timeout=1.5) as c:
+        try:
+            r=c.get(address+"/ready")
+            if r.status_code!=200 or r.json().get("app")!="andromeda-panel":
+                raise RuntimeError("Port occupied")
+            for path in ("/","/panel.js","/work.js","/style.css"):
+                if c.get(address+path).status_code!=200:
+                    raise RuntimeError("Missing UI asset")
+            return True
+        except httpx.HTTPError:
+            return False
 
 
 def main():
-    import httpx
     import uvicorn
     from andromeda.panel import Panel, PORT
+    from andromeda.core import exclusive,Blocked
     panel=Panel()
     headless="--serve" in sys.argv
-    with socket.socket() as sock:
-        try:
-            sock.bind(("127.0.0.1",PORT))
-        except OSError:
-            if headless:
-                raise
-            with httpx.Client(trust_env=False,timeout=3) as client:
-                if client.get(panel.origin+"/ready").json().get("app")!="andromeda-panel":
-                    raise RuntimeError("Port occupied")
-            launch(panel.origin)
+    def open_once():
+        if headless:
             return
+        try:
+            with exclusive("desktop-launch"):
+                launch(panel.origin)
+                time.sleep(1.25)
+        except Blocked:
+            pass
+    with socket.socket() as sock:
+        if hasattr(socket,"SO_EXCLUSIVEADDRUSE"):
+            sock.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        for i in range(12):
+            try:
+                sock.bind(("127.0.0.1",PORT))
+                break
+            except OSError:
+                if headless or i==11:
+                    raise
+                if ready(panel.origin):
+                    open_once()
+                    return
+                time.sleep(.25)
         sock.listen(64)
         service=uvicorn.Server(uvicorn.Config(panel.app(),host="127.0.0.1",port=PORT,
             access_log=False,proxy_headers=False,log_level="warning",ws="none",log_config=None,
             timeout_graceful_shutdown=4))
         def watch():
-            while not service.started:
-                time.sleep(.05)
-            if not headless:
-                launch(panel.origin)
+            for _ in range(120):
+                if service.started and ready(panel.origin):
+                    open_once()
+                    break
+                time.sleep(.1)
+            else:
+                service.should_exit=True
+                if not headless:
+                    ctypes.windll.user32.MessageBoxW(0,"Yerel hizmet zamanında başlatılamadı.","Andromeda",16)
+                return
             while not service.should_exit:
                 time.sleep(5)
-                if not panel.busy() and time.monotonic()-panel.last_seen>300:
+                if not panel.busy() and time.monotonic()-panel.last_seen>1800:
                     service.should_exit=True
         threading.Thread(target=watch,daemon=True).start()
         service.run(sockets=[sock])

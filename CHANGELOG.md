@@ -2,6 +2,10 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.3.0 · Görev ajanı
+
+İnsan ve Codex sekmeleri, MCP üzerinden görev ve dosya aktarımı, 24 saatlik önbellek ve Windows durum bildirimi eklendi. CSV özetleri yerelde hesaplanıyor.
+
 ## 0.2.1 · Dosya düzenleyici
 
 Düzenleyici içeren 0.2 arşivine ayrı bir bakım etiketi verildi. Metin dosyaları için değişiklik önizlemesi, kaydetme onayı ve oturum içi geri alma eklendi.

@@ -13,15 +13,15 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from . import agent, cline, cloud
+from . import agent, cline, cloud, bridge, work, delegation
 from .core import ROOT, STATE, Job, Blocked, config, exclusive, history
 from .gateway import OLLAMA, inventory, inference
 from .verify import check_reference, check_reviewed
 
 PORT = 18766
 ASSETS = ROOT / "ui"
-ACTIONS = {"ask","code","draft","probe","reviewed","reference","cline-check"}
-STATIC = {"index.html":"text/html","style.css":"text/css","panel.js":"text/javascript",
+ACTIONS = {"ask","code","draft","probe","reviewed","reference","cline-check","consult","work"}
+STATIC = {"index.html":"text/html","style.css":"text/css","panel.js":"text/javascript","work.js":"text/javascript",
           "stars.js":"text/javascript","logo.svg":"image/svg+xml"}
 
 
@@ -160,7 +160,11 @@ class Panel:
                 name=data.get("profile")
                 remote=name in cloud.CLOUD
                 job=Job(kind+"-"+name if remote else kind,self.root)
-                if remote and kind=="code":
+                if kind=="work":
+                    event=await work.run(job,data["plan"],self.result)
+                elif kind=="consult":
+                    event=await bridge.consult(job,data["text"],self.result)
+                elif remote and kind=="code":
                     event=await agent.propose(job,cloud.DraftClient(name,self.result),data["text"],attempts=1)
                 elif remote and kind=="ask":
                     job.record("RUNNING")
@@ -201,6 +205,28 @@ class Panel:
 
     async def api(self,op,data):
         self.last_seen=time.monotonic()
+        if op=="preview":
+            plan=work.route(data)
+            return {"plan":plan,"digest":agent.fingerprint(plan)}
+        if op=="codex":
+            return delegation.dashboard(self.root,data)
+        if op=="decisions":
+            return {"text":(ROOT/"KARARLAR.txt").read_text(encoding="utf-8-sig")}
+        if op=="artifacts":
+            return {"list":work.recent(self.root)}
+        if op=="artifact":
+            return work.read(self.root,data.get("id"))
+        if op=="inbox":
+            try:
+                installed=bridge.binary().is_file()
+            except Blocked:
+                installed=False
+            return {"tasks":bridge.inbox(self.root),"codex":installed}
+        if op=="publish":
+            if data.get("approved") is not True:
+                raise Blocked("CONSENT_REQUIRED")
+            bridge.publish(data.get("id"),data.get("reply"),self.root)
+            return {"ok":True}
         if op=="info":
             return {**await models(),"busy":self.busy(),"history":history(self.root)}
         if op=="file":
@@ -216,13 +242,23 @@ class Panel:
             kind=data.get("kind")
             if not isinstance(kind,str) or kind not in ACTIONS:
                 raise Blocked("BAD_INPUT")
-            if kind in ("ask","code"):
+            if kind=="consult" and (data.get("confirm")!="codex" or data.get("profile")!="local"):
+                raise Blocked("CONSENT_REQUIRED")
+            if kind in ("ask","code","consult"):
                 messages(data)
             name=data.get("profile","local")
+            if kind=="work":
+                plan=work.route(data)
+                if (name!=plan["model"] or data.get("digest")!=agent.fingerprint(plan)
+                        or data.get("confirm_critic")!=plan["critic"]):
+                    raise Blocked("CONSENT_REQUIRED")
+                if plan["critic"] and not cloud.catalog()[plan["critic"]]["configured"]:
+                    raise Blocked("NVIDIA_KEY")
+                data={"profile":name,"plan":plan,"confirm":data.get("confirm")}
             if not isinstance(name,str) or name not in ("local","code",*cloud.CLOUD):
                 raise Blocked("UNKNOWN_PROFILE")
             if name in cloud.CLOUD:
-                if kind not in {"ask","code"} or data.get("confirm") != name:
+                if kind not in {"ask","code","work"} or data.get("confirm") != name:
                     raise Blocked("CONSENT_REQUIRED")
                 if not cloud.catalog()[name]["configured"]:
                     raise Blocked("NVIDIA_KEY")
@@ -231,7 +267,7 @@ class Panel:
             self.task=asyncio.create_task(self.run(kind,data))
             return {"ticket":self.result["ticket"]}
         if op in ("poll","cancel") and self.result and data.get("ticket")==self.result["ticket"]:
-            if op=="cancel" and self.busy() and self.result["kind"] in {"ask","draft","code","probe"}:
+            if op=="cancel" and self.busy() and self.result["kind"] in {"ask","draft","code","probe","consult","work"}:
                 self.task.cancel()
             return {**self.result,"seconds":round(time.monotonic()-self.started,1)}
         raise Blocked("NOT_FOUND")
@@ -249,7 +285,7 @@ class Panel:
                 "Content-Security-Policy":"default-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
                 "Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})
         if req.method=="GET" and path=="ready":
-            return JSONResponse({"app":"andromeda-panel","version":"0.2"})
+            return JSONResponse({"app":"andromeda-panel","version":"0.3"})
         if (req.method!="POST" or not path.startswith("api/") or req.headers.get("origin")!=self.origin
                 or not hmac.compare_digest(req.headers.get("x-panel","").encode(),self.key.encode())):
             return Response(status_code=403)

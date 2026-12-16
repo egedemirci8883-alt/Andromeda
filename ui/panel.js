@@ -26,6 +26,53 @@ function glyph(name){
  svg.setAttribute('stroke-linejoin','round');svg.setAttribute('stroke-linecap','round');svg.setAttribute('aria-hidden','true');
  const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',paths[name]||paths.chat);svg.append(p);return svg;
 }
+let transferText='',consultText='',replyDrafts={};
+async function connectionPage(){
+ heading('ChatGPT ve Codex','ChatGPT web için metin aktarımı, Codex için yerel görev kutusu.');
+ const v=$('#view'),list=el('div','list'),card=el('div','card editCard');
+ v.append(list);list.append(card);
+ const input=el('textarea');input.placeholder='Planını veya ChatGPT’den kopyaladığın görevi buraya yaz…';input.maxLength=6000;input.value=transferText;input.oninput=()=>transferText=input.value;
+ const bar=el('div','editBar'),output=el('div','bridgeOutput');
+ const link=el('a','back','ChatGPT web ↗');link.href='https://chatgpt.com/';link.target='_blank';link.rel='noopener noreferrer';
+ const toChat=text=>{if(!text.trim())return toast('Bir görev yaz.');newChat();$('#prompt').value=text.slice(0,6000);$('#prompt').focus()};
+ const localBtn=button('Sohbete aktar',()=>toChat(input.value),'chat','subtle');
+ const consult=button('Codex’e danış',async()=>{
+  const text=input.value.trim();
+  if(!text||running)return;
+  if(!await confirmBox('ChatGPT hesabınla Codex’e gönder?', 'Kutudaki metin OpenAI’a gönderilir ve mevcut Codex kullanım hakkından harcar. Ek dosya veya sohbet geçmişi gönderilmez.','Gönder'))return;
+  busy(true);consult.disabled=true;localBtn.disabled=true;input.disabled=true;cancel.hidden=false;
+  try{
+   const r=await run({kind:'consult',profile:'local',confirm:'codex',text},p=>consult.textContent='Bekleniyor · '+Math.floor(p.seconds)+' sn');
+   if(r.status==='DONE'){consultText=r.text;renderAnswer()}
+   else toast(r.status==='CANCELLED'?'Durduruldu.':explain(r.reason||r.status))
+  }catch(e){toast(explain(e))}finally{active=null;busy(false);consult.disabled=false;consult.textContent='Codex’e danış';input.disabled=false;localBtn.disabled=false;cancel.hidden=true;refresh(false)}
+ },'spark','primary');
+ const cancel=button('Durdur',()=>active&&api('cancel',{ticket:active}).catch(e=>toast(explain(e))),'stop','subtle');cancel.hidden=true;
+ const copyBtn=button('Kopyala',()=>navigator.clipboard.writeText(input.value).then(()=>toast('Metin kopyalandı.')).catch(()=>toast('Panoya erişilemedi.')),'copy','subtle');
+ bar.append(localBtn,button('Ajana aktar',()=>sendToWork(input.value),'spark','subtle'),copyBtn,link,cancel,consult);
+ card.append(el('strong','','Metin aktarımı'),input,bar,el('small','','ChatGPT web için metni kopyalayıp açılan sayfaya yapıştır. Codex’e danışmak abonelik kotanı kullanır.'),output);
+ function renderAnswer(){
+  output.replaceChildren();
+  if(consultText){output.append(el('strong','','Codex yanıtı'));richText(output,consultText);output.append(copy(consultText),button('Sohbete aktar',()=>toChat(consultText),'chat','subtle'))}
+ }
+ renderAnswer();
+ const headingRow=el('div','editBar');headingRow.append(el('strong','','Codex görev kutusu'),button('Yenile',()=>{if(!running)connectionPage()},'reload','subtle'));list.append(headingRow);
+ try{
+  const data=await api('inbox');
+  if(!data.codex){consult.disabled=true;consult.textContent='Codex bulunamadı'}
+  if(!data.tasks.length)list.append(el('p','desc','Bekleyen manuel görev yok. Yeni Codex oturumunda Andromeda’ya verdiğin görevler otomatik işlenir. Çıktıları Görev ajanı bölümünde bulabilirsin.'));
+  for(const task of data.tasks){
+   const item=el('div','card editCard'),reply=el('textarea');
+   reply.placeholder='Codex’e dönecek yanıtı yaz veya yapıştır…';reply.maxLength=12000;reply.value=replyDrafts[task.id]||'';reply.oninput=()=>replyDrafts[task.id]=reply.value;
+   item.dataset.task=task.id;
+   item.append(el('small','',stamp(task.created)),el('div','text',task.text),button('Yerel sohbete aktar',()=>toChat(task.text),'chat','subtle'),button('Ajana aktar',()=>sendToWork(task.text,task.id),'spark','subtle'),reply,
+    button('Yanıtı onayla',async()=>{
+     if(!reply.value.trim()||running||!await confirmBox('Yanıtı paylaş?', 'Bu metin, görev anahtarına sahip Codex oturumu tarafından alınabilecek.','Onayla'))return;
+     try{await api('publish',{id:task.id,reply:reply.value,approved:true});delete replyDrafts[task.id];if(wState.origin===task.id)wState={text:'',source:'',tool:'auto',model:'auto',check:false};connectionPage();toast('Yanıt bu görevin Codex anahtarı ile alınabilir.')}catch(e){toast(explain(e))}
+    },'up','primary'));list.append(item)
+  }
+ }catch(e){toast(explain(e))}
+}
 function el(tag,cls='',text=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
 function button(label,fn,icon,cls=''){
  const b=el('button',cls);b.type='button';if(icon)b.append(glyph(icon));b.append(el('span','',label));b.onclick=fn;return b;
@@ -127,6 +174,11 @@ function modelLabel(){
     'NVIDIA · '+remote+' seçili. Yeni mesajlar buluta gönderilir.':'Yeni mesajlar yalnızca bilgisayarında işlenir.'));
  $('.online').classList.toggle('ok',remote?!!info.cloud?.[selected]?.configured:!!info.connected);
  $('#connection').textContent=remote?'NVIDIA · '+remote:info.connected?'Ollama bağlı':'Ollama kapalı';
+ if(page==='work'){
+  const configured=Object.values(info.cloud||{}).some(m=>m.configured);
+  $('.online').classList.toggle('ok',configured);
+  $('#connection').textContent=!info.cloud?'NVIDIA':configured?'NVIDIA · yapılandırıldı':'NVIDIA · anahtar gerekli';
+ }
 }
 function recent(){
  const n=$('#recent');n.replaceChildren();
@@ -158,7 +210,7 @@ function go(next){
  $('#title').textContent=next==='chat'&&turns.length?turns[0].question.slice(0,55):titles[next];
  all('[data-page]').forEach(b=>b.classList.toggle('current',b.dataset.page===next));
  if(next!=='chat'){renderPage();$('#view').scrollTop=0}
- recent();return true;
+ recent();modelLabel();return true;
 }
 function choose(m){
  if(running)return;mode=m;all('[data-mode]').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===m);b.setAttribute('aria-pressed',b.dataset.mode===m)});
@@ -312,6 +364,8 @@ async function test(kind,b){
  finally{busy(false);loading=false;b.disabled=false;b.textContent='Yeniden çalıştır';active=null;refresh(false)}
 }
 function renderPage(){
+ if(page==='work')return workPage();
+ if(page==='bridge')return connectionPage();
  if(page==='edit')return editor();
  const v=$('#view');if(page==='file')return;
  if(page==='models'){
@@ -392,6 +446,9 @@ document.addEventListener('keydown',e=>{
 });
 updateMeter();refresh();setInterval(()=>{if(!running&&!loading)refresh(false)},30000);
 titles.edit='Dosya düzenle';
+titles.bridge='ChatGPT ve Codex';
+labels.consult='Codex danışma';
+Object.assign(errors,{CODEX_LOGIN:'Codex oturumunu ChatGPT hesabınla aç.',CODEX_MISSING:'Codex uygulaması bulunamadı.',CODEX_FAILED:'Codex yanıt veremedi. Oturumunu ve kullanım sınırını kontrol et.'});
 let doc=null,returnEditor=false;
 const lf=s=>s.replace(/\r\n/g,'\n');
 function changeLines(before,after){

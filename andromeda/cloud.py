@@ -34,7 +34,7 @@ def catalog():
             for name,mid in CLOUD.items()}
 
 
-async def complete(name, messages, *, limit=2048, progress=None, transport=None):
+async def complete(name, messages, *, limit=2048, progress=None, transport=None, direct=False):
     if not isinstance(name,str) or name not in CLOUD:
         raise Blocked("UNKNOWN_PROFILE")
     p=config().profiles.get(name)
@@ -44,6 +44,8 @@ async def complete(name, messages, *, limit=2048, progress=None, transport=None)
         raise Blocked("TOKEN_LIMIT")
     body=dict(model=CLOUD[name], messages=messages, temperature=.2, max_tokens=limit, stream=True,
               stream_options={"include_usage":True})
+    if direct:
+        body["chat_template_kwargs"]={"enable_thinking":False}
     auth={"Authorization":"Bearer "+credential()}
     text=""
     tokens=None

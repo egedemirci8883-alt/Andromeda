@@ -1,0 +1,230 @@
+'use strict';
+titles.work='Görev ajanı';
+const wModels={auto:'Otomatik seçim',super:'Nemotron Super VL',ultra:'Nemotron Ultra',lightning:'Nemotron Lightning'};
+const wTools={auto:'Göreve göre seç',plan:'Görev planı',study:'Çalışma kartları',csv:'CSV analizi',review:'Kod inceleme',python:'Python aracı',report:'Rapor ve özet'};
+const wSamples={
+ plan:'Bir haftada kişisel bir web sitesi hazırlamak için uygulama ve test adımlarını planla.',
+ study:'Sonlu otomatlar hakkında 5 soru ve cevap hazırla.',
+ csv:'Satış tablosunu analiz et. Eksikleri ve ürün sayısı toplamını yorumla.',
+ review:'Kodun sınır durumlarını incele ve test öner.',
+ python:'Girilen sıcaklığı Celsius’tan Fahrenheit’a dönüştüren bir Python programı yaz.',
+ report:'Aşağıdaki notları kısa bir yönetici raporuna dönüştür.'
+};
+for(const [k,name] of Object.entries(wModels))labels['work-'+k]='Ajan · '+name;
+Object.assign(errors,{CSV_INVALID:'Başlığı ve veri satırlarını kontrol et. CSV en çok 24 sütun ve 3.000 kayıt içerebilir.',SOURCE_LENGTH:'Metni 12.000 karaktere kadar kısalt.',SECRET_DETECTED:'Olası bir gizli bilgi bulundu. Anahtarları veya parolaları kaldır.',OUTPUT_INVALID:'Çıktı biçimi doğrulanamadı. Dosya kaydedilmedi.',CONSENT_REQUIRED:'Plan değişti. Görevi yeniden gözden geçir.'});
+let wState={text:'',source:'',tool:'auto',model:'auto',check:false};
+async function sendToWork(value,origin=null){
+ if(running||loading||!value.trim())return toast('Aktarmak için önce bir görev yaz.');
+ if((wState.source||wState.text)&&!await confirmBox('Görev değiştirilsin mi?','Önceki taslağın giriş alanları değişecek. Kaydedilmiş çıktılar korunur.','Aktar'))return;
+ wState={text:value.length<=2800?value:'',source:value.length>2800?value:'',tool:'auto',model:'auto',check:false,origin};
+ setAudience('human');
+ go('work')
+}
+function wSelect(title,values,field){
+ const label=el('label','wLabel',title),select=el('select');select.id='w-'+field;
+ for(const [key,value] of Object.entries(values))select.add(new Option(value,key));
+ select.value=wState[field];select.onchange=()=>{wState[field]=select.value;
+ if(field==='tool')$('#w-goal').placeholder=wSamples[select.value]||'Nasıl bir çıktı istiyorsun?'};
+ label.append(select);return label
+}
+function wResult(data){
+ const v=$('#view');
+ v.replaceChildren(button('Görev ajanı',workPage,'back','back'),el('h2','',data.title),
+  el('p','desc',[wModels[data.model],stamp(data.at),data.tokens!=null?fmt(data.tokens)+' token':'Token toplamı bildirilmedi'].join(' · ')));
+ if(data.issue)v.append(el('p','desc','Yerel istatistikler kaydedildi. NVIDIA yorumu alınamadı. '+explain(data.issue)));
+ else if(data.critic)v.append(el('p','badge '+(data.audit==='done'?'good':'wait'),data.audit==='done'?wModels[data.critic]+' denetimi tamamlandı':'Ana çıktı kaydedildi. Denetim tamamlanamadı. '+explain(data.audit)));
+ if(data.files['arac.py'])v.append(el('p','desc','Python sözdizimi kontrol edildi. Kod çalıştırılmadı.'));
+ for(const [name,text] of Object.entries(data.files)){
+  const box=codebox(name,text,true);if(name.endsWith('.md'))box.classList.add('wrapText');v.append(box)
+ }
+ const actions=el('div','editBar');
+ if(data.origin)actions.append(button('Codex yanıtı hazırla',async()=>{
+  try{
+   const inbox=await api('inbox');
+   if(!inbox.tasks.some(t=>t.id===data.origin))return toast('Görev yanıtlanmış veya süresi dolmuş.');
+   const draft=Object.entries(data.files).map(([name,text])=>name+'\n'+text).join('\n\n');
+   if(draft.length>12000)return toast('Yanıt çok uzun. İlgili bölümü kopyalayıp görev kutusuna ekle.');
+   if(replyDrafts[data.origin]&&!await confirmBox('Taslağı değiştir?','Mevcut yanıt taslağının yerini görev çıktısı alacak.','Değiştir'))return;
+   replyDrafts[data.origin]=draft;go('bridge');
+   const target=()=>document.querySelector('[data-task="'+data.origin+'"] textarea');
+   for(let i=0;i<20&&!target();i++)await delay(100);
+   target()?.focus()
+  }catch(e){toast(explain(e))}
+ },'spark','primary'));
+ if(audience==='human')actions.append(button('Yeni görev',()=>{wState={text:'',source:'',tool:'auto',model:'auto',check:false};workPage()},'plus','subtle'));
+ v.append(actions);
+ v.scrollTop=0;
+}
+let audience='human';
+try{if(localStorage.getItem('workMode')==='codex')audience='codex'}catch{}
+function setAudience(id){
+ audience=id;
+ try{localStorage.setItem('workMode',id)}catch{}
+}
+for(const [k,name] of Object.entries(wModels))labels['codex-'+k]='Codex · '+name;
+function modeHeader(){
+ const group=el('div','agentModes');
+ group.setAttribute('role','group');group.setAttribute('aria-label','Çalışma modu');
+ for(const [id,name,icon] of [['human','İnsan','chat'],['codex','Codex','code']]){
+  const item=button(name,()=>{
+   setAudience(id);
+   workPage()
+  },icon);
+  item.dataset.audience=id;item.setAttribute('aria-pressed',String(id===audience));group.append(item)
+ }
+ const line=el('div','editBar modeBar');
+ line.append(group,button('Karar defteri',showDecisions,'folder','subtle'));
+ $('#view').prepend(line)
+}
+async function showDecisions(){
+ const v=$('#view');
+ try{
+  const data=await api('decisions');if(page!=='work')return;
+  const box=codebox('KARARLAR.txt',data.text,true);box.classList.add('wrapText');
+  v.replaceChildren(button('Görev ajanı',workPage,'back','back'),box);v.scrollTop=0
+ }catch(e){toast(explain(e))}
+}
+async function codexPage(){
+ heading('Codex görevleri','Codex, Andromeda’ya verdiğin işleri doğrudan iletir. Bu pencereyi açık tutman gerekmez.');
+ modeHeader();
+ const v=$('#view'),list=el('div','list'),state=el('strong','','Durum okunuyor…');
+ const controls=el('div','editBar'),card=el('div','card codexControl'),jobs=el('div','list');
+ let accepting,waiting=false,last='';
+ const toggle=button('Bekle',()=>update({accepting:!accepting}),'stop','subtle');
+ toggle.id='acceptCodex';toggle.disabled=true;
+ controls.append(state,toggle);
+ card.append(controls,el('p','','Yalnızca açıkça devredilen görevler NVIDIA’ya gider. Mod değiştirmek görev kabulünü etkilemez. Duraklatmak süren işi kesmez.'),
+   el('small','','Örnek komut'),codebox('Codex’e yaz','Andromeda’ya asal sayı kontrolü için bir Python fonksiyonu yazdır.'));
+ const stats=el('div','wGrid');
+ stats.append(row('reload','24 saat','Aynı görev için önbellek',''),row('spark','800 karakter','Codex’e giden ilk önizleme',''));
+ list.append(card,stats,el('h3','wTitle','Son 24 saatteki çıktılar'),jobs);
+ v.append(list);v.scrollTop=0;
+ async function update(changes={}){
+  if(waiting||!card.isConnected)return;
+  waiting=true;
+  try{
+   const data=await api('codex',changes);if(!card.isConnected)return;
+   accepting=data.accepting;
+   const active=['NEW','RUNNING','TESTING'].includes(data.latest);
+   state.textContent=accepting?'Görev kabulü açık':'Görev kabulü duraklatıldı';
+   if(active)state.textContent+=' · İşleniyor';
+   else if(['FAILED','BLOCKED','CANCELLED'].includes(data.latest))state.textContent+=' · Son işlem tamamlanamadı';
+   card.classList.toggle('accepting',accepting);
+   toggle.disabled=false;toggle.replaceChildren(glyph(accepting?'stop':'right'),document.createTextNode(accepting?'Duraklat':'Devam et'));
+   const signature=JSON.stringify(data.items);
+   if(signature===last)return;
+   last=signature;jobs.replaceChildren();
+   for(const item of data.items){
+    const meta=[wModels[item.model],stamp(item.at),item.tokens!=null?fmt(item.tokens)+' token':''].filter(Boolean).join(' · ');
+    jobs.append(row('code',item.title,meta,item.issue?'Kısmi':'Aç',async()=>{
+     try{const artifact=await api('artifact',{id:item.id});if(card.isConnected)wResult(artifact)}catch(e){toast(explain(e))}
+    }))
+   }
+   if(!data.items.length)jobs.append(el('p','desc','Codex’ten gelen ilk çıktı burada görünecek.'))
+  }catch(e){state.textContent='Durum okunamadı';toggle.disabled=true;toast(explain(e))}
+  finally{waiting=false}
+ }
+ async function poll(){
+  if(!card.isConnected)return;
+  if(!document.hidden)await update();
+  if(card.isConnected)setTimeout(poll,4000)
+ }
+ await poll()
+}
+async function workPage(){
+ if(audience==='codex')return codexPage();
+ const v=$('#view');
+ heading('Görev ajanı','Hedefini yaz. Andromeda uygun modeli seçip çıktıyı hazırlasın.');
+ modeHeader();
+ const card=el('div','card editCard workCard'),row1=el('div','wGrid');
+ if(wState.origin){
+  const origin=el('div','editBar');
+  origin.append(el('span','badge','Codex görevi · '+wState.origin.slice(0,6)),button('Bağlantıyı ayır',()=>{delete wState.origin;workPage()},'x','subtle'));
+  card.append(origin)
+ }
+ row1.append(wSelect('Görev türü',wTools,'tool'),wSelect('NVIDIA modeli',wModels,'model'));
+ const goal=el('textarea');goal.id='w-goal';goal.maxLength=2800;goal.placeholder=wSamples[wState.tool]||'Örneğin, notlarımdan 8 çalışma kartı oluştur.';goal.value=wState.text;goal.oninput=()=>wState.text=goal.value;
+ const source=el('textarea');source.id='w-source';source.maxLength=40000;source.placeholder='İsteğe bağlı metin, kod veya CSV…';source.value=wState.source;source.oninput=()=>wState.source=source.value;
+ const samples=el('div','wExamples');
+ for(const [k,name] of Object.entries(wTools)){
+  if(k==='auto')continue;
+  samples.append(button(name,()=>{
+   if(!goal.value||Object.values(wSamples).includes(goal.value))goal.value=wState.text=wSamples[k];
+   $('#w-tool').value=wState.tool=k;goal.focus()
+  },null,'subtle'))
+ }
+ const picker=el('input');picker.type='file';picker.accept='.txt,.md,.csv,.py,.js,.json,.ts,.v,.sv,.html,.css';picker.hidden=true;
+ picker.onchange=async()=>{
+  const f=picker.files[0];if(!f)return;
+  try{
+   if(f.size>140000||!/\.(txt|md|csv|py|js|json|ts|v|sv|html|css)$/i.test(f.name)||/^(?:\.|secrets|credentials)/i.test(f.name))throw Error('file');
+   const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+   if(!s.trim()||s.includes('\0')||s.length>40000)throw Error('file');
+   if(source.value&&!await confirmBox('Metin değiştirilsin mi?','Seçilen dosya giriş alanındaki metnin yerini alacak.','Değiştir'))return;
+   source.value=wState.source=s;if(wState.tool==='auto'&&/\.csv$/i.test(f.name))$('#w-tool').value=wState.tool='csv'
+  }catch{toast('UTF-8 metin veya CSV dosyası seç. En fazla 40.000 karakter.')}finally{picker.value=''}
+ };
+ const tools=el('div','editBar'),label=el('label','wCheck'),check=el('input');check.type='checkbox';check.checked=wState.check;check.onchange=()=>wState.check=check.checked;
+ label.append(check,document.createTextNode('İkinci modele denetlet (+1 istek)'));
+ tools.append(button('Dosya ekle',()=>picker.click(),'folder','subtle'),label);
+ const tail=el('div','editBar'),preview=button('Planı göster',async()=>{
+  if(!goal.value.trim()){goal.focus();return toast('Önce bir hedef yaz.')}
+  if(running||loading)return;
+  const body={...wState};
+  try{
+   preview.disabled=true;
+   const data=await api('preview',body);
+   if(page==='work')wPlan(body,data)
+  }catch(e){toast(explain(e))}finally{preview.disabled=false}
+ },'spark','primary');
+ const auto=button('NVIDIA ile çalıştır',async()=>{
+  if(!goal.value.trim())return toast('Önce bir hedef yaz.');
+  if(running||loading)return;
+  const body={...wState};
+  try{
+   auto.disabled=true;
+   const data=await api('preview',body);
+   if(page==='work')wPlan(body,data,true)
+  }catch(e){toast(explain(e))}finally{auto.disabled=false}
+ },'spark','primary');
+ preview.className='subtle';
+ tail.append(preview,auto);
+ card.append(el('small','','Çalıştır seçeneği görevi ve eklediğin içeriği NVIDIA’ya gönderir. CSV analizinde yalnızca sütun adları ve özet istatistikler gider. Özel veri ekleme.'));
+ card.append(row1,goal,samples,source,picker,tools,tail);v.append(card);
+ const last=el('div','list');v.append(last);v.scrollTop=0;
+ try{
+  const {list}=await api('artifacts');
+  if(list.length)last.append(el('h3','wTitle','Son çıktılar'));
+  for(const item of list){
+   last.append(row('folder',item.title,wModels[item.model]+' · '+stamp(item.at),'Aç',async()=>{
+    try{const data=await api('artifact',{id:item.id});if(page==='work')wResult(data)}catch(e){toast(explain(e))}
+   }))
+  }
+ }catch(e){toast(explain(e))}
+}
+function wPlan(body,{plan,digest},start=false){
+ const v=$('#view'),count=plan.critic?2:1;
+ heading(plan.title,'Görev planını ve NVIDIA’ya iletilecek içeriği kontrol et.');
+ const list=el('div','list');
+ list.append(row('cube',wModels[plan.model],plan.tool==='csv'?'Yerel hesaplama ve model yorumu':'Tek model çağrısı',fmt(plan.limit)+' token'));
+ list.append(row('folder','Yerel doğrulama ve kayıt',plan.tool==='csv'?'Ham CSV dosyası bilgisayarında kalır. Sütun adları ve özet değerleri gönderilir.':'Çıktı .state/artifacts klasörüne kaydedilir. Kod çalıştırılmaz.',plan.filename));
+ if(plan.critic)list.append(row('shield',wModels[plan.critic],'İlk yanıtı ve aynı girdiyi inceler.','1.000 token'));
+ v.append(list,codebox('Görev ve veri · NVIDIA',plan.text+(plan.source?'\n\n'+plan.source:'')));
+ const bar=el('div','editBar'),back=button('Düzenle',workPage,'back','subtle');
+ const cancel=button('Durdur',async()=>{if(active)await api('cancel',{ticket:active}).catch(e=>toast(explain(e)))},'stop','subtle');cancel.hidden=true;
+ const sendBtn=button('NVIDIA’ya gönder · '+count+' istek',async()=>{
+  if(running||loading)return;
+  busy(true);loading=true;back.hidden=true;sendBtn.disabled=true;cancel.hidden=false;
+  try{
+   const r=await run({...body,kind:'work',profile:plan.model,confirm:plan.model,confirm_critic:plan.critic,digest},
+      d=>sendBtn.textContent=(d.stage||'Başlatılıyor')+' · '+Math.floor(d.seconds)+' sn');
+   if(r.artifact)wResult(r.artifact);
+   else toast(r.status==='CANCELLED'?'Görev iptal edildi.':explain(r.reason||r.status))
+  }catch(e){toast(explain(e))}
+  finally{busy(false);loading=false;active=null;back.hidden=false;cancel.hidden=true;sendBtn.disabled=false;sendBtn.textContent='NVIDIA’ya gönder · '+count+' istek';refresh(false)}
+ },'up','primary');
+ bar.append(back,cancel,sendBtn);v.append(bar);v.scrollTop=0
+ if(start)sendBtn.click()
+}
+errors.NVIDIA_503='Seçilen NVIDIA modeli geçici olarak kullanılamıyor. Otomatik seçimle tekrar deneyebilirsin.';
+if(location.hash==='#work')go('work');
