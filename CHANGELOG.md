@@ -2,6 +2,12 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.1.0 · Canlı panel orkestrasyonu, token izleme ve Genel Hafıza
+
+* Masaüstü Proje Merkezi’nden doğrudan **Önizle → Onayla → Paralel Çalıştır (Codex ∥ Gemini)** akışı, canlı durum/süre/token izleme ve koşu geçmişi kaydı eklendi (`panel.py`, `orchestrator.py`, `ui/studio.js`).
+* Tüm projeler arasında kalıcı olarak paylaşılan **Genel Hafıza (`G1..`)** eklendi; yeni açılan projelerde dahi genel kurallar ve proje ortak hafızası (`M1..`) hem Codex hem Gemini’ye otomatik iletilir.
+* Test kapısından geçemeyen dallar için kullanıcı onaylı ve koşu başına 1 turla sınırlı **Tek turlu onarım (`orchestrate-repair`)** eklendi. 51 yerel test geçti.
+
 ## 1.0.0 · Codex ve Gemini eş düzey mühendislik merkezi
 
 * Eski modeller ve 0.1–0.7 artıkları (Ollama/Qwen, NVIDIA, Cline, OpenCode Free, eski sohbet arayüzü) kaldırıldı; tüm eski sürümler `v0.9.5` etiketi ve 0.8 klasöründe korunur.

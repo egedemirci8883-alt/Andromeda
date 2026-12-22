@@ -168,3 +168,116 @@ class OrchestratorTests(TestCase):
         ch("archive", archived=False)
         self.assertFalse(p["archived"])
         self.assertEqual(p["metrics"]["total_tasks"], 1)
+
+    def test_global_memory_persists_across_projects_and_panel_live_orchestration_and_repair(self):
+        import time
+        from starlette.testclient import TestClient
+        from andromeda.panel import Panel
+
+        seen_prompts: dict[str, list[str]] = {"Codex": [], "Gemini": []}
+
+        def fake_codex(prompt: str) -> dict:
+            seen_prompts["Codex"].append(prompt)
+            return {
+                "text": "=== FILE: alpha.py ===\ndef add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n=== END FILE ===\n",
+                "input_tokens": 420,
+                "cached_input_tokens": 120,
+                "output_tokens": 60,
+                "total_tokens": 480,
+                "seconds": 0.2,
+                "overages": False,
+            }
+
+        def fake_gemini(prompt: str) -> dict:
+            seen_prompts["Gemini"].append(prompt)
+            # First call breaks mul() so test gate triggers TEST_FAILED; repair call fixes it
+            if len(seen_prompts["Gemini"]) == 1:
+                body = "def mul(a, b):\n    return a + b\n"
+            else:
+                body = "def mul(a, b):\n    return a * b\n\ndef cube(x):\n    return x * x * x\n"
+            return {
+                "text": f"=== FILE: beta.py ===\n{body}=== END FILE ===\n",
+                "input_tokens": 510,
+                "cached_input_tokens": 0,
+                "output_tokens": 75,
+                "total_tokens": 585,
+                "seconds": 0.25,
+                "overages": False,
+            }
+
+        panel = Panel(self.state, runner_map={"Codex": fake_codex, "Gemini": fake_gemini})
+        headers = {"Origin": panel.origin, "X-Panel": panel.key}
+        with TestClient(panel.app(), base_url=panel.origin) as client:
+            def post(ep, payload):
+                return client.post(f"/api/{ep}", headers=headers, json=payload)
+
+            # 1. Save a global rule before creating project -> carries into new project!
+            r = post("studio", {"op": "global_note", "kind": "Kural", "text": "Tamsayı kuruş hesabı kullan"})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(len(r.json()["global_notes"]), 1)
+
+            # 2. Create project, configure repo, add project note + 2 disjoint tasks
+            p = post("studio", {"op": "create", "name": "CanlıProje", "goal": "Paralel 1.1 testi"}).json()["project"]
+            p = post("studio", {"op": "configure_run", "id": p["id"], "rev": p["rev"], "repo_path": str(self.repo), "test_preset": "unittest"}).json()["project"]
+            p = post("studio", {"op": "note", "id": p["id"], "rev": p["rev"], "kind": "Sözleşme", "text": "alpha.add ve beta.mul korunacak"}).json()["project"]
+            p = post("studio", {"op": "task", "id": p["id"], "rev": p["rev"], "owner": "Codex", "title": "Alpha", "criteria": "alpha testleri", "files": ["alpha.py"]}).json()["project"]
+            p = post("studio", {"op": "task", "id": p["id"], "rev": p["rev"], "owner": "Gemini", "title": "Beta", "criteria": "beta testleri", "files": ["beta.py"]}).json()["project"]
+
+            # 3. Preview (0 tokens spent)
+            prev_r = post("orchestrate-preview", {"project_id": p["id"], "tasks": [1, 2]})
+            self.assertEqual(prev_r.status_code, 200)
+            prev = prev_r.json()
+            self.assertEqual(prev["memory_counts"], {"global": 1, "project": 1})
+            self.assertEqual(len(seen_prompts["Codex"]), 0)
+            self.assertEqual(len(seen_prompts["Gemini"]), 0)
+
+            # Unconfirmed start blocked
+            self.assertEqual(post("orchestrate-start", {"digest": prev["digest"], "confirm": False}).status_code, 409)
+
+            # 4. Confirmed start -> runs parallel, Codex merges, Gemini fails test gate
+            start_r = post("orchestrate-start", {"digest": prev["digest"], "confirm": True})
+            self.assertEqual(start_r.status_code, 200)
+            ticket = start_r.json()["ticket"]
+
+            polled = None
+            for _ in range(250):
+                polled = post("orchestrate-poll", {}).json()
+                if not polled["active"]:
+                    break
+                time.sleep(0.1)
+            self.assertTrue(polled["run"]["done"])
+            self.assertEqual(polled["run"]["status"], "TEST_FAILED")
+            self.assertTrue(polled["run"]["repair_available"])
+
+            # Both agents received global AND project shared memory automatically!
+            self.assertIn("Tamsayı kuruş hesabı kullan", seen_prompts["Codex"][0])
+            self.assertIn("alpha.add ve beta.mul korunacak", seen_prompts["Codex"][0])
+            self.assertIn("Tamsayı kuruş hesabı kullan", seen_prompts["Gemini"][0])
+            self.assertIn("alpha.add ve beta.mul korunacak", seen_prompts["Gemini"][0])
+
+            # 5. Single-turn targeted repair for Gemini -> passes test gate & merges!
+            rep_r = post("orchestrate-repair", {"ticket": ticket, "agent": "Gemini", "confirm": True})
+            self.assertEqual(rep_r.status_code, 200)
+            for _ in range(250):
+                polled = post("orchestrate-poll", {}).json()
+                if not polled["active"]:
+                    break
+                time.sleep(0.1)
+            self.assertTrue(polled["run"]["done"])
+            self.assertEqual(polled["run"]["status"], "MERGED")
+            self.assertTrue(polled["run"]["repair_used"])
+
+            # Second repair on same run strictly blocked (REPAIR_LIMIT)
+            rep2 = post("orchestrate-repair", {"ticket": ticket, "agent": "Gemini", "confirm": True})
+            self.assertEqual(rep2.status_code, 409)
+            self.assertEqual(rep2.json()["error"], "REPAIR_LIMIT")
+
+            # Live cumulative tokens persisted in Studio metrics
+            after = post("studio", {"op": "read", "id": p["id"]}).json()
+            self.assertEqual(after["project"]["metrics"]["live_runs"], 2)
+            self.assertEqual(after["project"]["metrics"]["tokens"]["codex_total"], 480)
+            self.assertEqual(after["project"]["metrics"]["tokens"]["gemini_total"], 1170)
+
+            # New project also sees the global rule automatically
+            p2 = post("studio", {"op": "create", "name": "YeniProje", "goal": "İkinci"}).json()
+            self.assertEqual(p2["global_notes"][0]["text"], "Tamsayı kuruş hesabı kullan")

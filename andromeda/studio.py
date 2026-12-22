@@ -16,6 +16,7 @@ from .leadership import (
 from .worktree import branch_name, ensure_safe_path, validate_ownership
 
 STATES = {"todo": ["doing"], "doing": ["review", "todo"], "review": ["done", "doing"], "done": []}
+TEST_PRESETS = ("unittest", "pytest", "py_compile")
 
 
 def ensure(ok, code="BAD_INPUT"):
@@ -73,19 +74,46 @@ def transact(root, data):
     root.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(root / "studio.db", timeout=4)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, rev INTEGER, body TEXT)")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS global_notes("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)"
+        )
         db.execute("BEGIN IMMEDIATE")
         op = data.get("op", "read")
         pid = data.get("id")
         ensure(pid is None or type(pid) is int)
         quotas = _clean_quotas(data.get("quotas"))
 
+        if op == "global_note":
+            kind = data.get("kind")
+            ensure(kind in ("Karar", "Kural", "Sözleşme"))
+            txt = value(data, "text", 1800)
+            cnt = db.execute("SELECT count(*) FROM global_notes").fetchone()[0]
+            ensure(cnt < 100)
+            db.execute("INSERT INTO global_notes(kind,text,at) VALUES(?,?,?)", (kind, txt, int(time.time())))
+            op = "read"
+        elif op == "global_note_delete":
+            gid = data.get("note_id")
+            ensure(type(gid) is int and gid >= 1)
+            cur = db.execute("DELETE FROM global_notes WHERE id=?", (gid,))
+            ensure(cur.rowcount == 1, "NOT_FOUND")
+            op = "read"
+
+        def load_global_notes():
+            return [
+                dict(id=gid, ref=f"G{gid}", kind=k, text=t, at=at)
+                for gid, k, t, at in db.execute("SELECT id,kind,text,at FROM global_notes ORDER BY id ASC")
+            ]
+
         if op == "create":
             p = dict(
                 name=value(data, "name", 75),
                 goal=value(data, "goal", 3500),
                 archived=False,
+                runner=dict(repo_path="", test_preset="unittest"),
                 tasks=[],
                 notes=[],
+                runs=[],
                 events=[],
             )
             pid = db.execute("INSERT INTO projects(rev,body) VALUES(0,'{}')").lastrowid
@@ -100,7 +128,7 @@ def transact(root, data):
                     row_id = db.execute("SELECT max(id) FROM projects").fetchone()
                 pid = row_id[0] if row_id else None
                 if pid is None:
-                    return dict(projects=[], project=None)
+                    return dict(projects=[], project=None, global_notes=load_global_notes())
             row = db.execute("SELECT rev,body FROM projects WHERE id=?", (pid,)).fetchone()
             ensure(row, "NOT_FOUND")
             rev, body = row
@@ -109,12 +137,14 @@ def transact(root, data):
                 ensure(data.get("rev") == rev, "STALE")
 
         p.setdefault("archived", False)
+        p.setdefault("runner", dict(repo_path="", test_preset="unittest"))
         tasks = p["tasks"]
         mailbox = p.setdefault("messages", [])
         sessions = p.setdefault("sessions", [])
         benchmarks = p.setdefault("benchmarks", [])
         outcomes = p.setdefault("outcomes", [])
         reviews = p.setdefault("reviews", [])
+        runs = p.setdefault("runs", [])
 
         def task(n):
             ensure(type(n) is int and 1 <= n <= len(tasks))
@@ -390,6 +420,57 @@ def transact(root, data):
                 t["rework"] = t.get("rework", 0) + 1
                 t["state"] = "doing"
                 msg = f"{ref} · {reviewer} düzeltme istedi · T{t['id']}"
+
+        elif op == "configure_run":
+            repo_path = value(data, "repo_path", 400, required=False)
+            preset = data.get("test_preset", "unittest")
+            ensure(preset in TEST_PRESETS)
+            p["runner"] = dict(repo_path=repo_path, test_preset=preset)
+            msg = f"Çalıştırma alanı güncellendi ({preset})"
+
+        elif op == "record_run":
+            rec = data.get("run")
+            ensure(isinstance(rec, dict))
+            run_id = value(rec, "run_id", 40)
+            status = rec.get("status", "")
+            ensure(status in ("MERGED", "PARTIAL", "TEST_FAILED", "FAILED"))
+            tel = rec.get("telemetry") if isinstance(rec.get("telemetry"), dict) else {}
+            clean_tel = {}
+            for ag in ("Codex", "Gemini"):
+                t_ag = tel.get(ag)
+                if isinstance(t_ag, dict):
+                    clean_tel[ag] = {
+                        "task_id": t_ag.get("task_id"),
+                        "input_tokens": int(t_ag.get("input_tokens") or 0),
+                        "cached_input_tokens": int(t_ag.get("cached_input_tokens") or 0),
+                        "output_tokens": int(t_ag.get("output_tokens") or 0),
+                        "total_tokens": int(t_ag.get("total_tokens") or 0),
+                        "seconds": float(t_ag.get("seconds") or 0.0),
+                        "files": list(t_ag.get("files_written") or []),
+                    }
+            runs.append(
+                dict(
+                    id=len(runs) + 1,
+                    run_id=run_id,
+                    at=int(time.time()),
+                    status=status,
+                    total_seconds=float(rec.get("total_seconds") or 0.0),
+                    parallel_seconds=float(rec.get("parallel_seconds") or 0.0),
+                    telemetry=clean_tel,
+                    integrations=rec.get("integrations", []),
+                    quota_before=rec.get("quota_before"),
+                    quota_after=rec.get("quota_after"),
+                    repaired=bool(rec.get("repaired", False)),
+                )
+            )
+            # Move executed tasks that are still todo/doing into review (never auto-done!)
+            for ag_info in clean_tel.values():
+                tid = ag_info.get("task_id")
+                if type(tid) is int and 1 <= tid <= len(tasks):
+                    tk = tasks[tid - 1]
+                    if tk["state"] in ("todo", "doing"):
+                        tk["state"] = "review"
+            msg = f"Canlı koşu kaydedildi · {run_id} ({status})"
         else:
             ensure(op in ("create", "read"))
 
@@ -425,6 +506,11 @@ def transact(root, data):
         )
         passed_outcomes = [o for o in outcomes if o.get("passed") is True]
         first_try_outcomes = [o for o in passed_outcomes if o.get("first_try_ok") is True]
+        codex_total_tok = sum((r.get("telemetry", {}).get("Codex") or {}).get("total_tokens", 0) for r in runs)
+        codex_cached_tok = sum((r.get("telemetry", {}).get("Codex") or {}).get("cached_input_tokens", 0) for r in runs)
+        codex_out_tok = sum((r.get("telemetry", {}).get("Codex") or {}).get("output_tokens", 0) for r in runs)
+        gemini_total_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("total_tokens", 0) for r in runs)
+        gemini_out_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("output_tokens", 0) for r in runs)
         metrics = dict(
             verified_tasks=sum(1 for t in tasks if t["state"] == "done"),
             total_tasks=len(tasks),
@@ -435,6 +521,15 @@ def transact(root, data):
             total_sessions=len(sessions),
             reviews_approved=sum(1 for r in reviews if r["verdict"] == "APPROVE"),
             reviews_changes=sum(1 for r in reviews if r["verdict"] == "CHANGES_REQUESTED"),
+            live_runs=len(runs),
+            tokens=dict(
+                codex_total=codex_total_tok,
+                codex_net=max(0, codex_total_tok - codex_cached_tok),
+                codex_output=codex_out_tok,
+                gemini_total=gemini_total_tok,
+                gemini_output=gemini_out_tok,
+                combined_total=codex_total_tok + gemini_total_tok,
+            ),
         )
         p.update(
             id=pid,
@@ -454,4 +549,4 @@ def transact(root, data):
             leadership=leadership,
             metrics=metrics,
         )
-        return dict(projects=projects, project=p)
+        return dict(projects=projects, project=p, global_notes=load_global_notes())

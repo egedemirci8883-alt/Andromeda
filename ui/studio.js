@@ -1,17 +1,19 @@
 'use strict';
 const $=q=>document.querySelector(q),dialog=$('dialog'),fields=$('#fields'),agents=['Codex','Gemini'];
-let project,quotas={},timer,version=0;
+let project,globalNotes=[],quotas={},liveRun=null,pollTimer=null,timer,version=0;
 const states={todo:'Sırada',doing:'Çalışılıyor',review:'İncelemede',done:'Doğrulandı'};
 const codes={REQ:'Bilgi isteği',READY:'Hazır',BLOCK:'Engel',REVIEW:'İnceleme isteği',DONE:'Tamamlandı'};
 const sessionStates={active:'Aktif',review:'İncelemede',paused:'Duraklatıldı',failed:'Hata'};
 const domains={architecture:'Mimari',backend:'Arka uç',frontend:'Arayüz',integration:'Entegrasyon',docs:'Belge',general:'Genel'};
 const basisLabels={local_history:'Yerel veri',published_benchmark:'Yayımlanan ölçüt',unverified_default:'Doğrulanmadı · varsayılan',quota_guard:'Kota koruması',blocked:'Engellendi'};
+const presetLabels={unittest:'Python unittest (discover)',pytest:'Pytest (-q)',py_compile:'Python sözdizimi (py_compile)'};
+const phaseLabels={preparing:'Hazırlanıyor',running:'Paralel çalışıyor',integrating:'Çapraz inceleme ve test kapısı',repairing:'Tek turlu onarım çalışıyor',done:'Tamamlandı',failed:'Hata ile durdu'};
 const errors={
  DEPENDENCY:'Önce bağlı görevleri doğrula.',
- BUSY:'Bu sorumlunun üzerinde çalıştığı bir görev var.',
+ BUSY:'Bu sorumlunun üzerinde çalıştığı aktif bir görev veya koşu var.',
  STALE:'Proje değişti. Pencereyi kapatıp son kaydı kontrol et.',
- AGY_QUOTA:'Google kotası düşük veya doğrulanamadı.',
- CODEX_BUDGET:'Codex planı veya kredi/kota eşiği kontrolü geçilemedi.',
+ AGY_QUOTA:'Google kotası %5 altında veya doğrulanamadı.',
+ CODEX_BUDGET:'Codex planı, kredi veya kota eşiği kontrolü geçilemedi.',
  CODEX_MISSING:'Codex uygulaması bulunamadı.',
  DUO_CHECK:'Kota servisine ulaşılamadı.',
  BAD_INPUT:'Alanları kontrol et.',
@@ -26,12 +28,21 @@ const errors={
  BAD_BENCHMARK:'Geçerli kaynak, metrik, YYYY-AA-GG tarihi ve sayısal Codex/Gemini skorları gir.',
  SELF_REVIEW_FORBIDDEN:'Görevin sahibi kendi işini çapraz onaylayamaz; diğer mühendis incelemelidir.',
  CRITERIA_UNCHECKED:'Onay için kabul koşullarının denetlendiğini işaretle.',
- REVIEW_REQUIRED:'Tamamlamadan önce eş düzey çapraz inceleme onayı gerekiyor.'
+ REVIEW_REQUIRED:'Tamamlamadan önce eş düzey çapraz inceleme onayı gerekiyor.',
+ REPO_NOT_CONFIGURED:'Önce "Çalışma alanı ayarla" ile yerel Git depo kökünü seç.',
+ GIT_NOT_REPO:'Girilen klasör bir Git deposu değil.',
+ GIT_PARENT_REPO:'Üst klasör deposu reddedildi. Tam Git depo kökünü gir.',
+ GIT_NO_HEAD:'Git deposunda en az bir commit olmalı.',
+ DIRTY_WORKTREE:'Depoda kaydedilmemiş değişiklik var; kirli çalışma alanı korundu.',
+ OWNED_FILES_REQUIRED:'Paralel çalıştırmak için seçilen görevlerde dosya sahipliği tanımlı olmalı.',
+ TASK_NOT_READY:'Yalnız Sırada veya Çalışılıyor durumundaki hazır görevler seçilebilir.',
+ CONSENT_REQUIRED:'Önizleme değişti veya onay eksik. Yeniden önizle.',
+ REPAIR_LIMIT:'Bu koşu için tek turlu onarım hakkı zaten kullanıldı.'
 };
 function el(tag,cls='',text=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
 function box(cls,...items){const e=el('div',cls);e.append(...items);return e}
 function btn(title,action,cls=''){let b=el('button',cls,title);b.type='button';b.onclick=()=>Promise.resolve().then(action).catch(e=>toast(e.message));return b}
-function toast(text){$('#toast').hidden=false;$('#toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,4000)}
+function toast(text){$('#toast').hidden=false;$('#toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,4500)}
 function parseFiles(raw){return (raw||'').split(/[\r\n,]+/).map(s=>s.trim()).filter(Boolean)}
 function quotaPayload(){
  const out={};
@@ -52,6 +63,7 @@ async function load(data={}){
  const n=++version,out=await api(payload);
  if(n!==version)return;
  project=out.project;
+ globalNotes=out.global_notes||[];
  if(project)localStorage.setItem('project',project.id);
  const activeProjs=out.projects.filter(x=>!x.archived),archProjs=out.projects.filter(x=>x.archived);
  const navItems=activeProjs.map(x=>btn(x.name,()=>load({id:x.id}),x.id===project?.id?'active':''));
@@ -81,12 +93,92 @@ function modal(title,setup,submit,label='Kaydet'){
  dialog.showModal()
 }
 $('#close').onclick=()=>dialog.close();
-function create(){modal('Yeni proje',()=>{field('Proje adı','name','input',75);field('Ne geliştirmek istiyorsun?','goal','textarea',3500);fields.append(el('small','','Bu hedef yerelde saklanır. Ajanlara otomatik gönderilmez.'))},f=>change('create',Object.fromEntries(f)),'Proje oluştur')}
+function create(){modal('Yeni proje',()=>{field('Proje adı','name','input',75);field('Ne geliştirmek istiyorsun?','goal','textarea',3500);fields.append(el('small','','Bu hedef yerelde saklanır. Onayın olmadan ajanlara gönderilmez.'))},f=>change('create',Object.fromEntries(f)),'Proje oluştur')}
 $('#create').onclick=create;
 function checks(title,list,key){
  if(!list.length)return;
  fields.append(el('h4','',title));
  for(const [id,name] of list){const l=el('label'),c=el('input');c.type='checkbox';c.name=key;c.value=id;l.append(c,name);fields.append(l)}
+}
+function configureRunner(){
+ const cfg=project.runner||{};
+ modal('Çalışma alanı (Git deposu)',()=>{
+  const rp=field('Yerel Git depo kök yolu','repo_path','input',400);rp.required=false;rp.value=cfg.repo_path||'';rp.placeholder='C:\\projeler\\uygulamam';
+  const tp=field('Test kapısı komutu','test_preset','select',0,Object.entries(presetLabels));tp.value=cfg.test_preset||'unittest';
+  fields.append(el('small','','Tam Git depo kökü gerekir (üst klasör reddedilir). Worktree alanları deponun dışında otomatik açılır; main dalına doğrudan birleştirme yapılmaz.'));
+ },f=>change('configure_run',{repo_path:f.get('repo_path')||'',test_preset:f.get('test_preset')}))
+}
+function openOrchestrate(){
+ const ready=project.tasks.filter(t=>!t.blocked&&(t.state==='todo'||t.state==='doing')&&(t.files||[]).length>0);
+ if(!ready.length){toast('Dosya sahipliği atanmış hazır görev yok. Önce görevlere Dosyalar ekle.');return}
+ modal('Önizle · Paralel Çalıştır',()=>{
+  fields.append(el('p','','Codex ve/veya Gemini için en fazla birer hazır görev seç. Ortak hafıza (Genel + Proje) her iki ajana otomatik eklenir.'));
+  checks('HAZIR GÖREVLER (DOSYA SAHİPLİKLİ)',ready.map(t=>[t.id,'T'+t.id+' · '+t.owner+' · '+t.title+' ('+t.files.join(', ')+')']),'tasks');
+  fields.append(el('small','','Bu adım yalnızca önizleme yapar; model çağırmaz ve token harcamaz.'));
+ },async f=>{
+  const ids=f.getAll('tasks').map(Number);
+  if(!ids.length)throw Error('En az bir görev seç.');
+  const prev=await api({project_id:project.id,tasks:ids},'orchestrate-preview');
+  setTimeout(()=>confirmOrchestrate(prev),30);
+ },'Önizle')
+}
+function confirmOrchestrate(prev){
+ const qTxt=a=>{
+  const q=a==='Codex'?prev.quotas?.codex:prev.quotas?.google;
+  return q?('5s %'+q.window+' · Haftalık %'+q.weekly):'Doğrulanamadı';
+ };
+ modal('Onay · Paralel Koşu ('+prev.run_id+')',()=>{
+  fields.append(el('p','','Depo: '+prev.repo_root+' ('+prev.base_branch+')'));
+  fields.append(el('p','','Test kapısı: '+(presetLabels[prev.test_preset]||prev.test_preset)));
+  fields.append(el('p','','Otomatik eklenecek ortak hafıza: '+prev.memory_counts.global+' genel kural + '+prev.memory_counts.project+' proje kaydı.'));
+  for(const a of prev.assignments){
+   fields.append(box('item',
+    box('row',el('small','tag',a.agent+' · T'+a.task_id+' · '+a.branch),el('small','',qTxt(a.agent))),
+    el('p','',a.title+' — Dosyalar: '+a.files.join(', ')+' (~'+a.prompt_chars+' karakter)')
+   ))
+  }
+  if(!prev.quota_ok)fields.append(el('p','hold','Kota engeli: '+prev.quota_issues.map(c=>errors[c]||c).join(' ')));
+  fields.append(el('small','','Google ek kredileri kapalıdır (useG1Credits=false), ana dala doğrudan birleştirme yapılmaz.'));
+ },async()=>{
+  if(!prev.quota_ok)throw Error('Kota eşiği nedeniyle başlatılamıyor.');
+  await api({digest:prev.digest,confirm:true},'orchestrate-start');
+  toast('Paralel koşu başlatıldı · '+prev.run_id);
+  startLivePoll()
+ },'Onayla ve Paralel Başlat')
+}
+function triggerRepair(agent){
+ if(!liveRun)return;
+ modal('Tek turlu onarım · '+agent,()=>{
+  fields.append(el('p','',agent+' dalı test kapısından geçemedi. Yalnız hata çıktısı ve '+agent+' dosyalarıyla tek bir onarım turu çalıştırılsın mı?'));
+  fields.append(el('small','','Bu koşu için en fazla 1 onarım turuna izin verilir; sonsuz döngü kapalıdır.'));
+ },async()=>{
+  await api({ticket:liveRun.ticket,agent,confirm:true},'orchestrate-repair');
+  toast(agent+' için tek turlu onarım başlatıldı');
+  startLivePoll()
+ },'Onayla ve Onar')
+}
+async function pollLive(){
+ try{
+  const r=await api({},'orchestrate-poll');
+  const wasActive=liveRun&&!liveRun.done;
+  liveRun=r.run;
+  if(liveRun?.quota_after){
+   quotas={
+    Codex:liveRun.quota_after.codex,Gemini:liveRun.quota_after.google,
+    Codex_err:liveRun.quota_after.errors?.codex,Gemini_err:liveRun.quota_after.errors?.google
+   }
+  }
+  if(!r.active){
+   clearInterval(pollTimer);pollTimer=null;
+   if(wasActive&&project)await load({id:project.id});
+   else render()
+  }else render()
+ }catch{clearInterval(pollTimer);pollTimer=null}
+}
+function startLivePoll(){
+ if(pollTimer)clearInterval(pollTimer);
+ pollLive();
+ pollTimer=setInterval(pollLive,1500)
 }
 function addTask(owner){
  modal('Yeni görev',()=>{
@@ -132,7 +224,8 @@ function addBenchmark(){
   fields.append(el('small','','Yalnız iki modelin aynı test ve metrikte karşılaştırılabilir yayımlanmış sonuçlarını gir. Uydurma skor ekleme.'));
  },f=>change('benchmark',{domain:f.get('domain'),source:f.get('source'),metric:f.get('metric'),date:f.get('date'),codex:Number(f.get('codex')),gemini:Number(f.get('gemini')),comparable:true,higher_is_better:true}))
 }
-function note(){modal('Ortak hafıza',()=>{field('Kayıt türü','kind','select',0,['Karar','Not','Sözleşme'].map(x=>[x,x]));field('İçerik','text','textarea',1800)},f=>change('note',Object.fromEntries(f)))}
+function note(){modal('Ortak hafıza (bu proje)',()=>{field('Kayıt türü','kind','select',0,['Karar','Not','Sözleşme'].map(x=>[x,x]));field('İçerik','text','textarea',1800);fields.append(el('small','','Paralel çalıştırmada hem Codex hem Gemini bu kayıtları otomatik görür.'))},f=>change('note',Object.fromEntries(f)))}
+function addGlobalNote(){modal('Genel hafıza (tüm projeler)',()=>{field('Kayıt türü','kind','select',0,['Kural','Karar','Sözleşme'].map(x=>[x,x]));field('İçerik','text','textarea',1800);fields.append(el('small','','Yeni açılan tüm projelerde hem Codex hem Gemini bu kuralı otomatik alır.'))},f=>load({id:project?.id,op:'global_note',...Object.fromEntries(f)}))}
 function brief(t){
  let x;
  modal('Görev metni · '+t.owner,()=>{
@@ -144,25 +237,62 @@ function brief(t){
    const parts=['T'+t.id+' '+t.title,'Alan: '+(domains[t.domain]||t.domain||'Genel')+' · İnceleyici: '+peer,'Kabul: '+t.criteria];
    if(br)parts.push('Dal: '+br);
    if(t.files?.length)parts.push('Dosyalar: '+t.files.join(', '));
-   parts.push(...t.deps.map(d=>'T'+d+' '+project.tasks[d-1].proof),...project.notes.filter(n=>ids.includes(n.ref)).map(n=>n.ref+' '+n.text));
+   parts.push(...globalNotes.map(g=>g.ref+' '+g.text),...t.deps.map(d=>'T'+d+' '+project.tasks[d-1].proof),...project.notes.filter(n=>ids.includes(n.ref)).map(n=>n.ref+' '+n.text));
    x.value=parts.join('\n');
   };
   checks('EKLENECEK KAYITLAR',project.notes.map(n=>[n.ref,n.ref+' · '+n.text.slice(0,70)]),'memory');
-  fields.onchange=update;update();fields.append(el('small','','Yalnız seçimlerin panoya kopyalanır. Model çağrısı yapılmaz.'))
+  fields.onchange=update;update();fields.append(el('small','','Genel kurallar ve seçimlerin panoya kopyalanır. Model çağrısı yapılmaz.'))
  },()=>navigator.clipboard.writeText(x.value).then(()=>toast('Görev metni kopyalandı')),'Kopyala')
 }
 dialog.onclose=()=>{fields.onchange=null};
 function card(name){
  const a=el('article',name.toLowerCase()),tasks=(project?.tasks||[]).filter(t=>t.owner===name);
  const active=(project?.sessions||[]).find(s=>s.owner===name&&s.state==='active');
+ const liveAg=liveRun?.agents?.[name];
  const focus=tasks.find(t=>t.state==='doing')||tasks.find(t=>t.state==='review')||tasks.find(t=>t.state==='todo'&&!t.blocked);
  const q=quotas[name],qErr=quotas[name+'_err'];
  const qText=q?('Kalan kota · 5 saat %'+q.window+' · Haftalık %'+q.weekly+(q.low?' · DÜŞÜK':'')):qErr?(errors[qErr]||qErr):'Kota sorgulanmadı';
+ const tokLine=liveAg?.tokens?('Son koşu: '+liveAg.tokens.total_tokens.toLocaleString('tr-TR')+' token ('+liveAg.tokens.output_tokens.toLocaleString('tr-TR')+' çıktı · '+liveAg.seconds+' sn)'):'';
+ const statusLine=liveAg&&(liveAg.status==='running'||liveAg.status==='repairing')?('● Canlı çalışıyor · T'+liveAg.task_id+' · '+(liveRun.elapsed_seconds||0)+' sn'):active?active.ref+' aktif · T'+active.task+' · '+active.branch:focus?states[focus.state]+' · '+focus.title:tasks.some(t=>t.blocked)?'Bağımlılık bekleniyor':'Aktif görev yok';
  a.append(box('line',el('strong','badge',name==='Codex'?'◎':'✦'),el('h2','',name),el('small','',name==='Codex'?'GPT-6.3 Astra':'Gemini Neon')),
- el('p','',active?active.ref+' aktif · T'+active.task+' · '+active.branch:focus?states[focus.state]+' · '+focus.title:tasks.some(t=>t.blocked)?'Bağımlılık bekleniyor':'Aktif görev yok'),
+ el('p','',statusLine),
+ tokLine?el('small','good',tokLine):'',
  box('row',el('span','',tasks.filter(t=>t.state==='done').length+' / '+tasks.length+' doğrulandı'),project?btn('＋ Görev',()=>addTask(name),'tiny'):''),
  el('small',q?.low?'hold':'',qText));
  return a
+}
+function liveRunnerBox(p){
+ const cfg=p.runner||{};
+ const b=box('box',box('row',el('h2','','Canlı Orkestrasyon & Token İzleme'),box('line',btn('Çalışma alanı ayarla',configureRunner,'tiny'),btn('▶ Önizle ve Paralel Çalıştır',openOrchestrate,'primary tiny'))));
+ b.append(el('p','',cfg.repo_path?('Depo: '+cfg.repo_path+' · Test: '+(presetLabels[cfg.test_preset]||cfg.test_preset)):'Henüz Git deposu ayarlanmadı. Çalıştırmak için yerel bir Git depo kökü ekle.'));
+ const tok=p.metrics?.tokens;
+ if(tok&&p.metrics.live_runs>0){
+  b.append(box('item',
+   box('row',el('small','tag','Proje toplam canlı tüketimi'),el('small','',p.metrics.live_runs+' koşu')),
+   el('p','','Codex: '+tok.codex_total.toLocaleString('tr-TR')+' toplam ('+tok.codex_net.toLocaleString('tr-TR')+' net · '+tok.codex_output.toLocaleString('tr-TR')+' çıktı)  |  Gemini: '+tok.gemini_total.toLocaleString('tr-TR')+' toplam ('+tok.gemini_output.toLocaleString('tr-TR')+' çıktı)')
+  ))
+ }
+ if(liveRun&&liveRun.project_id===p.id){
+  const r=box('item',box('row',el('small','tag','Son canlı koşu · '+liveRun.run_id),el('small',liveRun.ok?'good':liveRun.done?'hold':'tag',(phaseLabels[liveRun.phase]||liveRun.phase)+' · '+(liveRun.elapsed_seconds||0)+' sn')));
+  for(const [ag,st] of Object.entries(liveRun.agents||{})){
+   const tk=st.tokens;
+   const detail=tk?('girdi '+tk.input_tokens.toLocaleString('tr-TR')+(tk.cached_input_tokens?' (önbellek '+tk.cached_input_tokens.toLocaleString('tr-TR')+')':'')+' · çıktı '+tk.output_tokens.toLocaleString('tr-TR')+' · toplam '+tk.total_tokens.toLocaleString('tr-TR')+' · '+st.seconds+' sn'):(st.reason||'Durum: '+st.status);
+   r.append(el('p','',ag+' (T'+st.task_id+'): '+detail))
+  }
+  if(liveRun.integrations?.length){
+   for(const ig of liveRun.integrations){
+    r.append(el('small',ig.ok?'good':'hold',ig.agent+' entegrasyon: '+ig.status+(ig.reviewer?' · inceleyen '+ig.reviewer:'')))
+   }
+  }
+  if(liveRun.error)r.append(el('p','hold','Hata: '+(errors[liveRun.error]||liveRun.error)));
+  if(liveRun.repair_available&&!liveRun.repair_used&&liveRun.repair_targets?.length){
+   const actions=box('line');
+   for(const tg of liveRun.repair_targets)actions.append(btn('Tek turlu onarım · '+tg.agent,()=>triggerRepair(tg.agent),'primary tiny'));
+   r.append(actions)
+  }
+  b.append(r)
+ }
+ return b
 }
 function message(t){
  modal('Kısa mesaj · T'+t.id,()=>{
@@ -216,7 +346,7 @@ function metricsBox(p){
  const m=p.metrics;if(!m)return '';
  const ft=m.first_try_rate===null?'Ölçülmedi':'%'+Math.round(m.first_try_rate*100);
  const b=box('box',box('row',el('h2','','Ölçüm özeti'),el('small','tag',m.verified_tasks+'/'+m.total_tasks+' doğrulandı')));
- b.append(box('item',el('p','','İlk denemede başarı: '+ft+' · Yeniden çalışma: '+m.rework_total+' · Çapraz onay: '+m.reviews_approved+' (düzeltme: '+m.reviews_changes+') · Oturum: '+m.active_sessions+' aktif / '+m.total_sessions+' toplam')));
+ b.append(box('item',el('p','','İlk denemede başarı: '+ft+' · Yeniden çalışma: '+m.rework_total+' · Çapraz onay: '+m.reviews_approved+' (düzeltme: '+m.reviews_changes+') · Canlı koşu: '+m.live_runs)));
  return b
 }
 function reviewsBox(p){
@@ -270,6 +400,14 @@ function worktreeBox(p){
  }
  return b
 }
+function globalMemoryBox(){
+ const b=box('box',box('row',el('h2','','Genel hafıza · Tüm projeler'),btn('＋ Kural',addGlobalNote,'tiny')));
+ if(!globalNotes.length)b.append(el('p','empty','Buraya eklediğin kurallar yeni açtığın her projede hem Codex hem Gemini’ye otomatik iletilir.'));
+ for(const g of [...globalNotes].reverse()){
+  b.append(box('item',box('row',el('small','tag',g.ref+' · '+g.kind),btn('Sil',()=>load({id:project?.id,op:'global_note_delete',note_id:g.id}),'tiny')),el('p','',g.text)))
+ }
+ return b
+}
 function item(t){
  const b=box('item',box('row',el('small','','T'+t.id+' · '+t.owner+' · '+(domains[t.domain]||'Genel')+' · '+t.weight+' puan'),el('small',t.blocked?'hold':t.state==='done'?'good':'tag',t.blocked?'Bekliyor':states[t.state])),el('h3','',t.title),el('p','',t.criteria));
  if(t.approved_by)b.append(el('small','good','Çapraz onay · '+t.approved_by));
@@ -297,20 +435,20 @@ function render(){
  v.replaceChildren();
  if(!p){
   const logo=el('img');logo.src='/logo.svg';logo.alt='';
-  v.append(box('intro',logo,el('h1','','İki ajan, ortak proje'),el('p','','Hedefini yaz, işleri Codex ve Gemini arasında paylaştır. Kararları, çapraz incelemeleri ve doğrulanan görevleri tek ekranda izle.'),btn('İlk projeyi oluştur',create,'primary')),box('grid',...agents.map(card)));return
+  v.append(box('intro',logo,el('h1','','İki ajan, ortak proje'),el('p','','Hedefini yaz, işleri Codex ve Gemini arasında paylaştır. Ortak hafızayı paylaş, canlı token ve kotaları tek ekranda izle.'),btn('İlk projeyi oluştur',create,'primary')),box('grid',...agents.map(card)),globalMemoryBox());return
  }
  const progress=el('progress');progress.max=100;progress.value=p.progress;
  const heroActions=box('line',btn(p.archived?'Arşivden çıkar':'Arşivle',()=>change('archive',{archived:!p.archived}),'tiny'),btn('＋ Yeni görev',()=>addTask(),'primary'));
- v.append(box('hero',box('row',el('h1','',p.name+(p.archived?' (Arşiv)':'')),heroActions),el('p','',p.goal),box('row progress',el('span','','Doğrulanmış iş · '+p.done+' / '+p.total+' puan'),el('strong','','%'+p.progress)),progress),box('grid',...agents.map(card)));
+ v.append(box('hero',box('row',el('h1','',p.name+(p.archived?' (Arşiv)':'')),heroActions),el('p','',p.goal),box('row progress',el('span','','Doğrulanmış iş · '+p.done+' / '+p.total+' puan'),el('strong','','%'+p.progress)),progress),box('grid',...agents.map(card)),liveRunnerBox(p));
  const tasks=box('box',box('row',el('h2','','Görevler'),el('small','','Durumları sen güncellersin')));
  if(!p.tasks.length)tasks.append(el('p','empty','İlk görevi ekleyerek bir sorumlu ve kabul koşulu belirle.'));
  tasks.append(...p.tasks.map(item));
- const notes=box('box',box('row',el('h2','','Ortak hafıza'),btn('＋ Kayıt',note,'tiny')));
- if(!p.notes.length)notes.append(el('p','empty','Teknik kararları ve ortak arayüzleri burada sakla.'));
+ const notes=box('box',box('row',el('h2','','Ortak hafıza · Bu proje'),btn('＋ Kayıt',note,'tiny')));
+ if(!p.notes.length)notes.append(el('p','empty','Teknik kararları ve ortak arayüzleri burada sakla; hem Codex hem Gemini otomatik alır.'));
  for(const n of [...p.notes].reverse())notes.append(box('item',el('small','tag',n.ref+' · '+n.kind),el('p','',n.text)));
  const events=box('box',el('h2','','Son hareketler'));
  for(const e of p.events.slice(0,12))events.append(box('item',el('small','',new Date(e.at*1000).toLocaleString('tr-TR')),el('p','',e.text)));
- v.append(box('lower',tasks,box('',metricsBox(p),sessionsBox(p),reviewsBox(p),leadershipBox(p),worktreeBox(p),inbox(p),notes,events)))
+ v.append(box('lower',tasks,box('',metricsBox(p),globalMemoryBox(),notes,sessionsBox(p),reviewsBox(p),leadershipBox(p),worktreeBox(p),inbox(p),events)))
 }
 $('#quota').onclick=async e=>{
  const b=e.currentTarget;b.disabled=true;b.textContent='Sorgulanıyor…';
@@ -325,6 +463,7 @@ $('#quota').onclick=async e=>{
  finally{b.disabled=false;b.textContent='Kotaları kontrol et'}
 };
 load({id:Number(localStorage.getItem('project'))||null}).catch(()=>load().catch(e=>toast(e.message)));
+pollLive();
 setInterval(async()=>{
  if(document.hidden||dialog.open)return;
  if(!project){try{await load()}catch{}return}

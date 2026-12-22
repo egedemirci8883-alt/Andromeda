@@ -387,3 +387,18 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     %109,9 arttı. Ayrıntılar KERVANGRID-10.md içinde. Küçük işlerde tek ajan,
     büyük çok modüllü ve bölünebilir işlerde (özellikle hız veya Codex kotası
     öncelikliyse) Andromeda 1.0 paralel akışı kullanılacak.
+
+36  Andromeda 1.1.0 · 22 Aralık 2026 · Canlı panel orkestrasyonu ve Genel Hafıza
+    Proje Merkezi (studio.py, panel.py, orchestrator.py, ui/studio.js) doğrudan
+    Codex ve Gemini'yi ayrı Git worktree'lerde paralel başlatıp canlı token
+    (girdi/önbellek/çıktı/toplam) ve kota değişimini izleyen arayüze kavuştu.
+    Ayrıca tüm projeler arasında kalıcı olarak paylaşılan Genel Hafıza
+    (global_notes, G1..) eklendi: yeni proje açıldığında dahi genel kurallar
+    ve o projenin Ortak Hafıza kayıtları (M1..) her iki ajana otomatik eklenir
+    (modellerin ağırlıkları eğitilmez; paylaşılan bağlam her görevde aktarılır).
+    Güvenlik kapıları: yalnız tam Git depo kökü, izin listeli test komutları
+    (unittest/pytest/py_compile), önizleme özeti (digest) + açık kullanıcı
+    onayı (CONSENT_REQUIRED), %5 kota kilidi, ek kredi kapalı, ana dala
+    doğrudan birleştirme yasak ve TEST_FAILED durumunda en fazla 1 turlu
+    hedefli onarım (REPAIR_LIMIT). 51 yerel test ve node --check ui/studio.js
+    geçti. v1.1.0 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.

@@ -1,6 +1,6 @@
-# Andromeda 1.0.0 · Codex ve Gemini Eş Düzey Mühendislik Merkezi
+# Andromeda 1.1.0 · Codex ve Gemini Eş Düzey Mühendislik Merkezi
 
-Andromeda 1.0, **Codex** ve **Gemini (Antigravity)** aboneliklerini ek ücretli API veya ek kredi olmadan, yerel **Proje Merkezi**, ayrı **Git Worktree** alanları, **paralel oturumlar**, **alana göre dönüşümlü liderlik** ve **çapraz incelemeli test kapısı** ile tek çatı altında yönetir.
+Andromeda 1.1, **Codex** ve **Gemini (Antigravity)** aboneliklerini ek ücretli API veya ek kredi olmadan, yerel **Proje Merkezi** üzerinden doğrudan **Önizle → Paralel Çalıştır**, canlı token/kota izleme, tüm projelerde paylaşılan **Genel Hafıza (`G1..`) + Proje Ortak Hafızası (`M1..`)**, ayrı **Git Worktree** alanları, **çapraz inceleme**, **test kapılı entegrasyon** ve **tek turlu hedefli onarım** ile yönetir.
 
 > Eski 0.1–0.8 dönemindeki Ollama/Qwen, NVIDIA, Cline ve OpenCode Free modülleri 1.0.0’da çıkarılmıştır (arşiv olarak `v0.9.5` etiketinde korunur).
 
