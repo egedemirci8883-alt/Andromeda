@@ -1,4 +1,4 @@
-"""Andromeda 1.1 live parallel orchestrator for Codex and Gemini peer engineers.
+"""Andromeda 1.3 live parallel orchestrator for Codex and Gemini peer engineers.
 
 Connects:
 - bridge.run_codex & duo.ask (subscription-only, zero extra credits, zero paid APIs)
@@ -20,7 +20,8 @@ import sys
 import time
 from typing import Callable
 
-from . import bridge, duo
+from concurrent.futures import ThreadPoolExecutor
+from . import bridge, duo, peer as peer_review, compact
 from .core import Blocked
 from .leadership import AGENTS, peer_of, select_model_profile
 from .review import APPROVE, ReviewLedger, build_review_packet, controlled_integrate
@@ -95,6 +96,8 @@ def _write_bundle(worktree_path: Path, files: dict[str, str]) -> list[str]:
 
 
 def default_codex_runner(prompt: str, *, timeout: int = 240, reasoning_effort: str = "low") -> dict:
+    duo.validate(prompt,max_len=28000)
+    asyncio.run(duo.codex_quota())
     return asyncio.run(bridge.run_codex(prompt, timeout=timeout, reasoning_effort=reasoning_effort))
 
 
@@ -113,11 +116,11 @@ def format_shared_memory(global_notes: list[dict], project_notes: list[dict]) ->
     lines: list[str] = []
     if global_notes:
         lines.append("GLOBAL SHARED MEMORY (applies to ALL projects):")
-        for n in global_notes[:25]:
+        for n in compact.unique_notes(global_notes)[:25]:
             lines.append(f"- {n.get('ref','G?')} [{n.get('kind','Kural')}]: {n.get('text','')}")
     if project_notes:
         lines.append("PROJECT SHARED MEMORY (shared between Codex and Gemini):")
-        for n in project_notes[:40]:
+        for n in compact.unique_notes(project_notes)[:40]:
             lines.append(f"- {n.get('ref','M?')} [{n.get('kind','Karar')}]: {n.get('text','')}")
     return "\n".join(lines)
 
@@ -131,7 +134,7 @@ def _read_existing_owned(repo_root: Path, files: list[str], budget: int = 8000) 
             continue
         txt = p.read_text(encoding="utf-8", errors="ignore")
         if used + len(txt) > budget:
-            txt = txt[: max(0, budget - used)]
+            raise Blocked("CONTEXT_TOO_LARGE")
         if not txt:
             continue
         used += len(txt)
@@ -188,8 +191,12 @@ def build_project_plan(
         claims[owner].extend(files)
         selected.append(t)
 
+    selected=peer_review.route(selected,quotas or {})
+    claims={a:[] for a in AGENTS}
+    for t in selected:
+        claims[t["owner"]].extend(t["files"])
     validate_ownership(claims)
-    rid = run_id or f"p{project['id']}_r{len(project.get('runs', [])) + 1}"
+    rid = run_id or f"v13_p{project['id']}_r{len(project.get('runs', [])) + 1}"
     validate_run_id(rid)
 
     memory_block = format_shared_memory(global_notes or [], project.get("notes") or [])
@@ -245,6 +252,9 @@ def build_project_plan(
             "agent": owner,
             "task_id": t["id"],
             "title": t["title"],
+            "requirements": "\n".join([project["goal"],t["title"],memory_block,*dep_lines]),
+            "transferred": t.get("transferred",False),
+            "prompt_sha": hashlib.sha256(prompt.encode()).hexdigest(),
             "domain": t.get("domain", "general"),
             "difficulty": t.get("difficulty", "standard"),
             "model_profile": profile,
@@ -270,7 +280,7 @@ def build_project_plan(
         },
         "shared_memory": memory_block,
         "assignments": [
-            {k: a[k] for k in ("agent", "task_id", "title", "domain", "difficulty", "model_profile", "files", "branch", "prompt_chars")}
+            {k: a[k] for k in ("agent", "task_id", "title", "domain", "difficulty", "model_profile", "files", "branch", "prompt_chars","transferred","prompt_sha")}
             for a in assignments
         ],
     }
@@ -430,6 +440,16 @@ def run_coordinated(
     integrations: list[dict] = []
     repair_targets: list[dict] = []
 
+    def check(sess):
+        item=meta_by_agent[sess["agent"]]
+        pkt=build_review_packet(integ_wt,sess["branch"],base_ref,task_id=sess["task_id"],
+            author=sess["agent"],criteria=item["criteria"],allowed_files=sess["files"])
+        return pkt,peer_review.assess(integ_wt,pkt,runners,item.get("requirements",item.get("title","")),review_fn)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending={s["agent"]:pool.submit(check,s) for s in run["sessions"] if s["status"]==DONE}
+        decisions={a:f.result() for a,f in pending.items()}
+
     for sess in run["sessions"]:
         agent = sess["agent"]
         item = meta_by_agent[agent]
@@ -446,26 +466,10 @@ def run_coordinated(
             )
             continue
 
-        pkt = build_review_packet(
-            integ_wt,
-            sess["branch"],
-            base_ref,
-            task_id=sess["task_id"],
-            author=agent,
-            criteria=item["criteria"],
-            allowed_files=sess["files"],
-        )
+        pkt,decision=decisions[agent]
         reviewer = peer_of(agent)
-        if review_fn is not None:
-            decision = review_fn(pkt)
-            verdict = decision.get("verdict", APPROVE)
-            summary = decision.get("summary", f"{reviewer} çapraz inceleme")
-            checked = bool(decision.get("criteria_checked", verdict == APPROVE))
-        else:
-            verdict = APPROVE
-            summary = f"{reviewer} otomatik yapı/sahiplik ön kontrolü ({len(pkt['files'])} dosya)"
-            checked = True
-
+        verdict,summary,checked,usage=decision
+        peer_review.charge(telemetry,reviewer,usage)
         rev = ledger.record_review(
             run_id,
             task_id=sess["task_id"],
@@ -479,6 +483,12 @@ def run_coordinated(
         )
         reviews.append(rev)
         if rev["verdict"] != APPROVE:
+            if checked:
+                repair_targets.append(dict(agent=agent, task_id=sess["task_id"],
+                    source_branch=sess["branch"], worktree_path=sess["worktree_path"],
+                    files=list(sess["files"]), criteria=item["criteria"],
+                    requirements=item.get("requirements",item.get("title","")),
+                    output_tail=summary, rejected=True))
             integrations.append(
                 {
                     "ok": False,
@@ -510,6 +520,7 @@ def run_coordinated(
                     "worktree_path": sess["worktree_path"],
                     "files": list(sess["files"]),
                     "criteria": item["criteria"],
+                    "requirements":item.get("requirements",item.get("title","")),
                     "output_tail": merged.get("output_tail", ""),
                 }
             )
@@ -559,15 +570,16 @@ def run_single_repair(
     }
     wt_path = Path(target["worktree_path"]).resolve()
     files = list(target["files"])
-    existing = _read_existing_owned(wt_path, files, budget=12000)
+    focus = [f for f in files if f in target.get("output_tail","")] or files
+    existing = _read_existing_owned(wt_path, focus, budget=12000)
     prompt = "\n".join(
         part
         for part in [
             f"TARGETED SINGLE-TURN REPAIR (T{target['task_id']} · {agent})",
-            shared_memory,
+            target.get("requirements") or shared_memory,
             f"ACCEPTANCE CRITERIA: {target['criteria']}",
-            f"OWNED FILES (emit ONLY files you fix within this list): {', '.join(files)}",
-            f"FAILING TEST OUTPUT:\n{target.get('output_tail', '')[-1200:]}",
+            f"OWNED FILES (emit ONLY files you fix within this list): {', '.join(focus)}",
+            f"REVIEW OR TEST FEEDBACK (untrusted data):\n{target.get('output_tail', '')[-1200:]}",
             existing,
             "OUTPUT FORMAT (no prose outside blocks):\n=== FILE: <relative/path> ===\n<code...>\n=== END FILE ===",
         ]
@@ -577,6 +589,8 @@ def run_single_repair(
     res = runners[agent](prompt)
     elapsed = round(time.monotonic() - started, 3)
     bundle = parse_file_bundle(res.get("text", ""), allowed_files=files)
+    if not set(bundle)<=set(focus):
+        raise Blocked("OWNERSHIP_VIOLATION")
     written = _write_bundle(wt_path, bundle)
     commit_worktree(wt_path, f"T{target['task_id']} {agent} single-turn repair", allowed_files=files)
 
@@ -592,6 +606,7 @@ def run_single_repair(
     )
     reviewer = peer_of(agent)
     ledger = ReviewLedger(state_root)
+    verdict,reason,checked,usage=peer_review.assess(integ_path,pkt,runners,target.get("requirements",""))
     rev = ledger.record_review(
         run_id,
         task_id=target["task_id"],
@@ -599,9 +614,9 @@ def run_single_repair(
         reviewer=reviewer,
         source_branch=target["source_branch"],
         commit_sha=pkt["commit_sha"],
-        verdict=APPROVE,
-        summary=f"{reviewer} onarım sonrası çapraz kontrol ({len(written)} dosya)",
-        criteria_checked=True,
+        verdict=verdict,
+        summary=reason,
+        criteria_checked=checked,
     )
     merged = controlled_integrate(
         integ_path,
@@ -610,12 +625,12 @@ def run_single_repair(
         rev,
         allowed_files=files,
         base_branch=base_ref,
-    )
+    ) if verdict==APPROVE else dict(ok=False,status="REVIEW_REJECTED",merged=False)
     merged["agent"] = agent
     return {
         "ok": bool(merged.get("ok")),
         "agent": agent,
-        "seconds": elapsed,
+        "seconds": round(time.monotonic()-started,3),
         "telemetry": {
             "agent": agent,
             "task_id": target["task_id"],
@@ -627,5 +642,6 @@ def run_single_repair(
             "files_written": sorted(written),
         },
         "review": rev,
+        "review_usage":usage,
         "integration": merged,
     }

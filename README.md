@@ -1,11 +1,15 @@
-# Andromeda 1.2.0 · Doğal Dil Planlayıcılı Codex ve Gemini Mühendislik Merkezi
+# Andromeda 1.3.0 · Codex ve Antigravity
 
-Andromeda 1.2, **Codex** ve **Gemini (Antigravity)** aboneliklerini ek ücretli API veya ek kredi olmadan tek bir **Doğal Dil Planlayıcı** kutusuyla projeye dönüştürür; **zorluk ve alana göre en az token harcayan yeterli modeli** otomatik seçer, **Önizle → Paralel Çalıştır**, canlı token/kota izleme, tüm projelerde paylaşılan **Genel Hafıza (`G1..`) + Proje Ortak Hafızası (`M1..`)**, ayrı **Git Worktree** alanları, **çapraz inceleme**, **test kapılı entegrasyon** ve **tek turlu hedefli onarım** ile yönetir.
+Masaüstünden Andromeda 1.3 kısayolunu veya Andromeda.pyw dosyasını aç. Yerel panel 18770 bağlantı noktasını kullanır. 1.2 kendi dizininde ve 18769 üzerinde kalır. İki sürümün veritabanları bağımsızdır. Aktarılan proje yolları aynı Git depolarına işaret edebilir.
+
+1.3 karşı modelden kod farkını ve kabul ölçütlerini incelemesini ister. Eksik inceleme birleştirmeyi engeller. Her onarım için ayrı onay istenir. En fazla iki onarım turu vardır. Başlangıçta Codex kotası düşükse uygun Gemini bir Codex görevini üstlenir. Diğer görev sırada kalır. İnceleme için Codex kullanılamıyorsa değişiklik dalda kalır. Çalışma ortasındaki kesintiyi otomatik sürdürme yoktur.
+
+[Karşılaştırmayı oku](ROTACOLD-13.md). Gerçek inceleme ek kota tüketir. Model çağrıları kurulu abonelik köprülerini kullanır. Dağıtım arşivi özel verileri ve sağlayıcı programlarını içermez.
 
 > Eski 0.1–0.8 dönemindeki Ollama/Qwen, NVIDIA, Cline ve OpenCode Free modülleri 1.0.0’da çıkarılmıştır (arşiv olarak `v0.9.5` etiketinde korunur).
 
 ## Temel Mimari
-- **Yerel Proje Merkezi (`andromeda/studio.py`, `ui/studio.*`, `127.0.0.1:18769`):** Projeler, arşivleme, görev düzenleme, iş alanları, dosya sahipliği, paralel oturumlar, çapraz inceleme kayıtları, ortak hafıza, kısa mesaj protokolü ve gerçek ölçüm özeti. Alt süreç veya otomatik ücretli model çağrısı yapmaz.
+- **Yerel Proje Merkezi (`andromeda/studio.py`, `ui/studio.*`, `127.0.0.1:18770`):** Projeler, arşivleme, görev düzenleme, iş alanları, dosya sahipliği, paralel oturumlar, çapraz inceleme kayıtları, ortak hafıza, kısa mesaj protokolü ve gerçek ölçüm özeti. Canlı çalıştırma onay gerektirir.
 - **Kısa Mesaj Protokolü (`andromeda/wire.py`):** `T1 REQ M1 | açıklama` biçiminde `REQ`/`READY`/`BLOCK`/`REVIEW`/`DONE` kanonik mesajlar (en fazla 8 referans, 240 karakter).
 - **Yerel Git Worktree Altyapısı (`andromeda/worktree.py`):** Tam Git kök doğrulaması, özel dosya engeli (`.state`, `.env*`, `*.db`, `*.key`, `*.log`), tek sahip kuralı, kirli çalışma alanı koruması, ayrı `andromeda/<run_id>/{codex,gemini,integration}` dalları; `main`/`master` dala doğrudan birleştirme yasaktır.
 - **Paralel Oturumlar (`andromeda/sessions.py`):** SQLite `BEGIN IMMEDIATE` kilitli `SessionManager`, eşzamanlı Codex ve Gemini oturumları, kalp atışı, kirli dosyaları koruyan `LEASE_EXPIRED` kurtarma ve hata/ihlal yalıtımlı `run_parallel`.
@@ -24,3 +28,9 @@ Andromeda 1.2, **Codex** ve **Gemini (Antigravity)** aboneliklerini ek ücretli 
 - [KervanGrid 1.0 canlı karşılaştırması (24 modül, 1.716 test)](KERVANGRID-10.md)
 - [RasatNet 0.8 ölçümü](RASATNET-08.md) · [RasatNet 0.7 ölçümü](RASATNET.md) · [PazarLab 0.6 ölçümü](PAZARLAB-06.md) · [0.5 yönlendirme ölçümü](BENCHMARK.md)
 - [Karar Defteri](KARARLAR.txt) · [Sürüm Geçmişi](CHANGELOG.md) · [Devir Özeti](DEVIR.md)
+
+## Sürüm arşivi
+
+[v0.1.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.1.0) · [v0.2.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.2.0) · [v0.2.1](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.2.1) · [v0.3.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.3.0) · [v0.4.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.4.0) · [v0.5.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.5.0) · [v0.6.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.6.0) · [v0.7.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.7.0) · [v0.8.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.8.0) · [v0.9.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.9.0) · [v0.9.1](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.9.1) · [v0.9.2](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.9.2) · [v0.9.3](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.9.3) · [v0.9.4](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.9.4) · [v0.9.5](https://github.com/egedemirci8883-alt/Andromeda/tree/v0.9.5) · [v1.0.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v1.0.0) · [v1.1.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v1.1.0) · [v1.2.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v1.2.0) · [v1.3.0](https://github.com/egedemirci8883-alt/Andromeda/tree/v1.3.0)
+
+0.6.0–0.9.1 etiketleri yerel kaynak arşivlerinden sonradan eklendi. Bu beş sürüm 0.5.0 üzerinden ayrı bir geçmiş izler. Kişisel plan belgeleri ve çalışma verileri arşivlere dahil edilmedi.

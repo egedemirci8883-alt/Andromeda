@@ -1,4 +1,4 @@
-"""Andromeda 1.2 local Studio UI backend. Loopback-only, CSRF-protected, consent-gated live orchestration & planner."""
+"""Andromeda 1.3 local Studio UI backend. Loopback-only, CSRF-protected, consent-gated live orchestration & planner."""
 import asyncio
 import hmac
 import json
@@ -12,7 +12,7 @@ from starlette.routing import Route
 from .core import Blocked, ROOT, STATE
 from .version import VERSION
 
-PORT = 18769
+PORT = 18770
 ASSETS = ROOT / "ui"
 STATIC = {
     "studio.html": "text/html",
@@ -84,7 +84,7 @@ class Panel:
                 plan["test_cmd"],
                 base_branch=plan["base_branch"],
                 runner_map=self.runner_map,
-                require_exact_files=False,
+                require_exact_files=True,
                 progress=state,
             )
             quota_after = await self._snapshot_quotas()
@@ -96,6 +96,7 @@ class Panel:
                 status=status,
                 timing=res["timing"],
                 telemetry=res["telemetry"],
+                reviews=res["reviews"],
                 integrations=[
                     {k: i.get(k) for k in ("agent", "status", "ok", "merged", "reason", "review_id", "reviewer", "output_tail")}
                     for i in res["integrations"]
@@ -168,6 +169,11 @@ class Panel:
             )
             quota_after = await self._snapshot_quotas()
             ag = target["agent"]
+            from .peer import charge
+            state.setdefault("reviews", []).append(res["review"])
+            charge(state["telemetry"],res["review"]["reviewer"],res["review_usage"])
+            repair_cost={ag:res["telemetry"]}
+            charge(repair_cost,res["review"]["reviewer"],res["review_usage"])
             # Accumulate repair tokens into telemetry
             prev_tel = state.get("telemetry", {}).get(ag) or {}
             rep_tel = res["telemetry"]
@@ -179,7 +185,8 @@ class Panel:
                 "output_tokens": int(prev_tel.get("output_tokens", 0)) + rep_tel["output_tokens"],
                 "total_tokens": int(prev_tel.get("total_tokens", 0)) + rep_tel["total_tokens"],
                 "seconds": round(float(prev_tel.get("seconds", 0.0)) + rep_tel["seconds"], 3),
-                "files_written": rep_tel["files_written"],
+                "files_written": sorted(set(prev_tel.get("files_written",[])+rep_tel["files_written"])),
+                "review_tokens":prev_tel.get("review_tokens",0),
             }
             state.setdefault("telemetry", {})[ag] = combined_tel
             state.setdefault("agents", {})[ag] = {
@@ -197,13 +204,25 @@ class Panel:
                 for i in state.get("integrations", [])
             ]
             all_ok = all(i.get("ok") for i in state["integrations"])
+            count=state.get("repair_count",0)+1
+            state["repair_count"]=count
+            available=ctx["repair_targets"]
+            available.pop(ag,None)
+            review=res["review"]
+            if (count<2 and review["criteria_checked"] and review["verdict"]=="CHANGES_REQUESTED"
+                    and review["summary"]!=target.get("output_tail")):
+                available[ag]=dict(target,rejected=True,output_tail=review["summary"])
+            if count>=2:
+                available.clear()
+            state["timing"]["total_seconds"]+=res["seconds"]
             state.update(
                 phase="done",
                 done=True,
                 ok=all_ok,
                 status="MERGED" if all_ok else "TEST_FAILED",
                 quota_after=quota_after,
-                repair_available=False,
+                repair_targets=list(available.values()),
+                repair_available=bool(available),
                 repair_used=True,
             )
             cur = await asyncio.to_thread(transact, self.root, {"op": "read", "id": ctx["project_id"]})
@@ -217,11 +236,11 @@ class Panel:
                         "id": proj["id"],
                         "rev": proj["rev"],
                         "run": {
-                            "run_id": ctx["run_id"] + "_fix",
+                            "run_id": ctx["run_id"] + f"_fix{count}",
                             "status": "MERGED" if res["ok"] else "TEST_FAILED",
                             "total_seconds": res["seconds"],
                             "parallel_seconds": res["seconds"],
-                            "telemetry": {ag: rep_tel},
+                            "telemetry": repair_cost,
                             "integrations": state["integrations"],
                             "quota_before": state.get("quota_before"),
                             "quota_after": quota_after,
@@ -284,7 +303,7 @@ class Panel:
                     quota_issues.append("AGY_QUOTA")
             if "Codex" in agents_needed:
                 cq = quotas.get("codex")
-                if not cq or cq.get("window", 0) < 5 or cq.get("weekly", 0) < 5:
+                if not cq or cq.get("low") or min(cq.get("window",0),cq.get("weekly",0)) < 10:
                     quota_issues.append("CODEX_BUDGET")
             self.pending_plan = {**plan, "quotas": quotas, "quota_issues": quota_issues}
             return {
@@ -308,6 +327,10 @@ class Panel:
             plan = self.pending_plan
             if plan.get("quota_issues"):
                 raise Blocked(plan["quota_issues"][0])
+            from .studio import transact
+            current=await asyncio.to_thread(transact,self.root,{"op":"read","id":plan["project_id"]})
+            if current["project"]["rev"]!=plan["project_rev"] or self.pending_plan is not plan:
+                raise Blocked("CONSENT_REQUIRED")
             self.pending_plan = None
             ticket = secrets.token_hex(12)
             self.live_run = {
@@ -348,7 +371,7 @@ class Panel:
                 raise Blocked("BUSY")
             if data.get("confirm") is not True or not self._last_context or not self.live_run:
                 raise Blocked("CONSENT_REQUIRED")
-            if self.live_run.get("repair_used"):
+            if self.live_run.get("repair_used") and not self.live_run.get("repair_available"):
                 raise Blocked("REPAIR_LIMIT")
             if data.get("ticket") != self._last_context["ticket"]:
                 raise Blocked("CONSENT_REQUIRED")

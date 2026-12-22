@@ -2,6 +2,10 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.3.0 · Karşılıklı kod incelemesi
+
+Gerçek inceleme, şartlı devir, ölçülen görev geçmişi, iki onaylı onarım ve [RotaCold karşılaştırması](ROTACOLD-13.md).
+
 ## 1.2.0 · Doğal dil planlayıcı ve en az tokenlı model seçimi
 
 * **Doğal dil otomatik planlayıcı (`andromeda/planner.py`, `panel.py`, `ui/studio.js`):** Tek bir Türkçe/İngilizce açıklamayla proje, temiz yerel Git deposu, test kapısı, Genel/Proje Ortak Hafıza sözleşmeleri (`G*`/`M*`) ve paralel ayrık dosya sahiplikli Codex + Gemini görevleri en hafif sağlıklı modelle (`gemini-4-hydrogen-medium`) hazırlanıp SHA-256 `digest` onayıyla tek tıkla kurulur.

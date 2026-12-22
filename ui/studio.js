@@ -173,7 +173,7 @@ function confirmAutoPlan(draft){
 function configureRunner(){
  const cfg=project.runner||{};
  modal('Çalışma alanı (Git deposu)',()=>{
-  const rp=field('Yerel Git depo kök yolu','repo_path','input',400);rp.required=false;rp.value=cfg.repo_path||'';rp.placeholder='C:\\Users\\ege\\.gemini\\antigravity\\scratch\\Projem';
+  const rp=field('Yerel Git depo kök yolu','repo_path','input',400);rp.required=false;rp.value=cfg.repo_path||'';rp.placeholder='C:\\Projects\\Projem';
   const tp=field('Test kapısı komutu','test_preset','select',0,Object.entries(presetLabels));tp.value=cfg.test_preset||'unittest';
   fields.append(el('small','','Tam Git depo kökü gerekir (üst klasör reddedilir). Worktree alanları deponun dışında otomatik açılır; main dalına doğrudan birleştirme yapılmaz.'));
  },f=>change('configure_run',{repo_path:f.get('repo_path')||'',test_preset:f.get('test_preset')}))
@@ -208,6 +208,8 @@ function confirmOrchestrate(prev){
     a.model_profile?.reason?el('small','',a.model_profile.reason):''
    ))
   }
+  if(prev.assignments.some(a=>a.transferred))fields.append(el('p','hold','Codex kotası düşük. Gemini devralacak. Diğer görev sırada kalır. Codex inceleyene kadar birleştirme yapılmaz.'));
+  fields.append(el('small','','Diğer model kod farkını inceleyecek. İnceleme de abonelik kotası kullanır.'));
   if(!prev.quota_ok)fields.append(el('p','hold','Kota engeli: '+prev.quota_issues.map(c=>errors[c]||c).join(' ')));
   fields.append(el('small','','Google ek kredileri kapalıdır (useG1Credits=false), ana dala doğrudan birleştirme yapılmaz.'));
  },async()=>{
@@ -220,8 +222,8 @@ function confirmOrchestrate(prev){
 function triggerRepair(agent){
  if(!liveRun)return;
  modal('Tek turlu onarım · '+agent,()=>{
-  fields.append(el('p','',agent+' dalı test kapısından geçemedi. Yalnız hata çıktısı ve '+agent+' dosyalarıyla tek bir onarım turu çalıştırılsın mı?'));
-  fields.append(el('small','','Bu koşu için en fazla 1 onarım turuna izin verilir; sonsuz döngü kapalıdır.'));
+  fields.append(el('p','',agent+' dalı incelemeden veya testten geçemedi. Görev tanımı, geri bildirim ve '+agent+' dosyalarıyla onarım ve karşı inceleme çalıştırılsın mı?'));
+  fields.append(el('small','','Her tur ayrı onay gerektirir. Yeni bir bulgu veya ikinci bir görev varsa en fazla iki tur yapılabilir.'));
  },async()=>{
   await api({ticket:liveRun.ticket,agent,confirm:true},'orchestrate-repair');
   toast(agent+' için tek turlu onarım başlatıldı');
@@ -367,13 +369,16 @@ function liveRunnerBox(p){
    const detail=tk?('girdi '+tk.input_tokens.toLocaleString('tr-TR')+(tk.cached_input_tokens?' (önbellek '+tk.cached_input_tokens.toLocaleString('tr-TR')+')':'')+' · çıktı '+tk.output_tokens.toLocaleString('tr-TR')+' · toplam '+tk.total_tokens.toLocaleString('tr-TR')+' · '+st.seconds+' sn'):(st.reason||'Durum: '+st.status);
    r.append(el('p','',ag+' (T'+st.task_id+')'+mdl+': '+detail))
   }
+  for(const rev of liveRun.reviews||[]){
+   r.append(el('p',rev.verdict==='APPROVE'?'good':'hold',rev.reviewer+' → '+rev.author+' · '+rev.verdict+' · '+rev.summary))
+  }
   if(liveRun.integrations?.length){
    for(const ig of liveRun.integrations){
     r.append(el('small',ig.ok?'good':'hold',ig.agent+' entegrasyon: '+ig.status+(ig.reviewer?' · inceleyen '+ig.reviewer:'')))
    }
   }
   if(liveRun.error)r.append(el('p','hold','Hata: '+(errors[liveRun.error]||liveRun.error)));
-  if(liveRun.repair_available&&!liveRun.repair_used&&liveRun.repair_targets?.length){
+  if(liveRun.repair_available&&liveRun.repair_targets?.length){
    const actions=box('line');
    for(const tg of liveRun.repair_targets)actions.append(btn('Tek turlu onarım · '+tg.agent,()=>triggerRepair(tg.agent),'primary tiny'));
    r.append(actions)

@@ -121,7 +121,7 @@ if __name__ == "__main__":
             raise
         ctypes.windll.user32.MessageBoxW(
             0,
-            "Andromeda açılamadı. Python 3.12 kurulumu ve 18769 bağlantı noktasını kontrol et.\n" + type(exc).__name__,
+            "Andromeda açılamadı. Python 3.12 kurulumu ve 18770 bağlantı noktasını kontrol et.\n" + type(exc).__name__,
             "Andromeda",
             16,
         )

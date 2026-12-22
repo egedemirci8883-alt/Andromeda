@@ -410,6 +410,9 @@ def select_leader(
 
     # 1. Hard quota safety guard
     q_codex = _quota_healthy(quotas.get("Codex"))
+    cq=quotas.get("Codex") or {}
+    if cq.get("low") or min(cq.get("window",100),cq.get("weekly",100))<10:
+        q_codex=False
     q_gemini = _quota_healthy(quotas.get("Gemini"))
     if q_codex is False and q_gemini is False:
         return {
@@ -421,7 +424,7 @@ def select_leader(
             "verified": True,
             "quota_override": True,
             "busy_warning": False,
-            "reason": "Her iki sağlayıcının kalan kotası %5 altında; yeni lider atanmadı.",
+            "reason": "İki sağlayıcı da kota sınırında. Yeni lider atanmadı.",
             "stats": stats,
         }
 

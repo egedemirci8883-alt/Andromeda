@@ -427,3 +427,20 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
       CREATE_NO_WINDOW + STARTF_USESHOWWINDOW ile kapatıldı.
     - Doğrulama: 60/60 yerel test (test_planner.py 8/8 dahil) ve node --check
       ui/studio.js geçti. v1.2.0 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.
+
+38  Andromeda 1.3.0 · 22 Aralık 2026 · Bağımsız inceleme ve hedefli onarım
+    1.2 yerinde bırakıldı. 1.3 ayrı dizinde, 18770 portunda çalışıyor.
+    Üç SQLite veritabanı bağımsız olarak kopyalandı. Sonraki değişiklikler eşitlenmez.
+    Antigravity compact.py modülüne katkı verdi. Codex orkestrasyonu,
+    incelemeyi, paneli ve karşılaştırmayı geliştirdi. Birleştirme için
+    diğer modelin geçerli, commit'e bağlı onayı ve geçen test kapısı gerekir.
+    Ortak notlar tekilleştirilir. İnceleme iki bağlam satırlı farkı,
+    onarım mümkünse yalnız hatada belirtilen dosyayı kullanır.
+    İki onaylı onarım turu üst sınırdır. İnceleme tokenları da kaydedilir.
+    Görev başlamadan Codex kotası %10 altındaysa veya sınıra geldiyse,
+    Gemini kotası en az %5 ise bir görev devredilir. İkinci görev sırada kalır.
+    Codex inceleme için kullanılamıyorsa birleştirme durur.
+    Test kapısının gerçek sonuçları alan bazlı lider seçimini besler.
+    Ajan başına en az üç örnek gerekir. Sağlayıcı kesintileri başarısızlık sayılmaz.
+    RotaCold sonuçları ROTACOLD-13.md içinde. İnceleme iki sorun yakaladı.
+    Codex tüketimi arttığından varsayılan 1.2 kısayolları değiştirilmedi.

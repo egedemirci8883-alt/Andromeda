@@ -285,7 +285,7 @@ def transact(root, data):
                     if s["task"] == t["id"] and s["state"] == "active":
                         s["state"] = "review" if state == "review" else "paused"
                         s["ended_at"] = int(time.time())
-            if state == "done" and len(outcomes) < 1000:
+            if state == "done" and len(outcomes) < 1000 and not t.pop("measured_run", None):
                 entry = validate_outcome(
                     dict(
                         domain=t.get("domain", "general"),
@@ -492,6 +492,7 @@ def transact(root, data):
                 if isinstance(t_ag, dict):
                     clean_tel[ag] = {
                         "task_id": t_ag.get("task_id"),
+                        "review_tokens": int(t_ag.get("review_tokens") or 0),
                         "input_tokens": int(t_ag.get("input_tokens") or 0),
                         "cached_input_tokens": int(t_ag.get("cached_input_tokens") or 0),
                         "output_tokens": int(t_ag.get("output_tokens") or 0),
@@ -516,10 +517,23 @@ def transact(root, data):
                 )
             )
             # Move executed tasks that are still todo/doing into review (never auto-done!)
-            for ag_info in clean_tel.values():
+            for ag,ag_info in clean_tel.items():
                 tid = ag_info.get("task_id")
                 if type(tid) is int and 1 <= tid <= len(tasks):
                     tk = tasks[tid - 1]
+                    if ag != tk["owner"]:
+                        tk.update(owner=ag,model_override="",approved_by="")
+                    result=next((i for i in rec.get("integrations",[]) if i.get("agent")==ag),{})
+                    # Only completed test gates count. A provider outage is not a quality failure.
+                    if result.get("status") in ("MERGED","TEST_FAILED") and len(outcomes)<1000:
+                        passed=result.get("status")=="MERGED" and result.get("ok") is True
+                        entry=validate_outcome(dict(domain=tk.get("domain","general"),agent=ag,
+                            task=tid,passed=passed,first_try_ok=passed and not rec.get("repaired")
+                            and not tk.get("rework"),duration_s=ag_info["seconds"]))
+                        outcomes.append(dict(entry,id=len(outcomes)+1,at=int(time.time()),run=run_id))
+                        tk["measured_run"]=run_id
+                        if not passed:
+                            tk["rework"]=tk.get("rework",0)+1
                     if tk["state"] in ("todo", "doing"):
                         tk["state"] = "review"
             msg = f"Canlı koşu kaydedildi · {run_id} ({status})"

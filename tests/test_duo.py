@@ -24,7 +24,7 @@ class Duo(IsolatedAsyncioTestCase):
         self.assertIn("--disable-slash-commands", a)
 
     def test_no_api(self):
-        with patch.dict(
+        with patch(
             "os.environ",
             dict(GEMINI_API_KEY="dummy", AGY_ADC_AUTH="true", GOOGLE_APPLICATION_CREDENTIALS="x", OPENAI_API_KEY="dummy"),
         ):

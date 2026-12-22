@@ -87,6 +87,8 @@ class OrchestratorTests(TestCase):
         barrier = threading.Barrier(2, timeout=10)
 
         def fake_codex(_prompt: str) -> dict:
+            if _prompt.startswith("PEER_REVIEW"):
+                return dict(text='{"verdict":"APPROVE","summary":"fixture peer","criteria_checked":true}')
             barrier.wait()
             return {
                 "text": "=== FILE: alpha.py ===\ndef add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n=== END FILE ===\n",
@@ -99,6 +101,8 @@ class OrchestratorTests(TestCase):
             }
 
         def fake_gemini(_prompt: str) -> dict:
+            if _prompt.startswith("PEER_REVIEW"):
+                return dict(text='{"verdict":"APPROVE","summary":"fixture peer","criteria_checked":true}')
             barrier.wait()
             return {
                 "text": "=== FILE: beta.py ===\ndef mul(a, b):\n    return a * b\n\ndef sq(x):\n    return x * x\n=== END FILE ===\n",
@@ -177,6 +181,8 @@ class OrchestratorTests(TestCase):
         seen_prompts: dict[str, list[str]] = {"Codex": [], "Gemini": []}
 
         def fake_codex(prompt: str) -> dict:
+            if prompt.startswith("PEER_REVIEW"):
+                return dict(text='{"verdict":"APPROVE","summary":"fixture peer","criteria_checked":true}')
             seen_prompts["Codex"].append(prompt)
             return {
                 "text": "=== FILE: alpha.py ===\ndef add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n=== END FILE ===\n",
@@ -189,6 +195,8 @@ class OrchestratorTests(TestCase):
             }
 
         def fake_gemini(prompt: str) -> dict:
+            if prompt.startswith("PEER_REVIEW"):
+                return dict(text='{"verdict":"APPROVE","summary":"fixture peer","criteria_checked":true}')
             seen_prompts["Gemini"].append(prompt)
             # First call breaks mul() so test gate triggers TEST_FAILED; repair call fixes it
             if len(seen_prompts["Gemini"]) == 1:
@@ -281,3 +289,18 @@ class OrchestratorTests(TestCase):
             # New project also sees the global rule automatically
             p2 = post("studio", {"op": "create", "name": "YeniProje", "goal": "İkinci"}).json()
             self.assertEqual(p2["global_notes"][0]["text"], "Tamsayı kuruş hesabı kullan")
+
+    def test_peer_rejection_blocks_integration_and_targets_only_relevant_files(self):
+        def author(prompt):
+            return {"text":"=== FILE: alpha.py ===\ndef add(a,b): return a-b\n=== END FILE ==="}
+        def reviewer(prompt):
+            self.assertIn("+def add(a,b): return a-b",prompt)
+            return {"text":'{"criteria_checked":true,"verdict":"CHANGES_REQUESTED","summary":"alpha.py subtracts"}',
+                    "total_tokens":77}
+        result=run_coordinated(self.repo,self.ws,self.state,"review13",
+            [dict(agent="Codex",task_id=1,files=["alpha.py"],prompt="test",criteria="add")],
+            [sys.executable,"-B","-m","unittest"],runner_map={"Codex":author,"Gemini":reviewer})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["repair_targets"][0]["output_tail"],"alpha.py subtracts")
+        self.assertEqual(result["telemetry"]["Gemini"]["total_tokens"],77)
+        self.assertEqual((self.repo/"alpha.py").read_text(),"def add(a, b):\n    return a + b\n")
