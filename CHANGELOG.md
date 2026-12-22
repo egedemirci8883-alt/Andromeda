@@ -2,6 +2,12 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.9.0 · Yerel proje merkezi
+
+* Proje ve görev kayıtları, iki sorumlu kartı, ön koşullar ve ağırlıklı ilerleme eklendi.
+* Kararlar ve sözleşmeler arasından seçimle kısa görev aktarımı hazırlanabiliyor.
+* Otomatik ajan çağrısı yok. 106 yerel test geçti.
+
 ## 0.8.0 · Codex ve Google Antigravity
 
 * MCP ile tek görev devri, Google ek kredi engeli, model önizlemesi ve iki sağlayıcının kalan plan kotaları eklendi.

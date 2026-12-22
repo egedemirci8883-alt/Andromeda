@@ -18,11 +18,12 @@ from .core import ROOT, STATE, Job, Blocked, config, exclusive, history
 from .gateway import OLLAMA, inventory, inference
 from .verify import check_reference, check_reviewed
 
-PORT = 18766
+PORT = 18769
 ASSETS = ROOT / "ui"
 ACTIONS = {"ask","code","draft","probe","reviewed","reference","cline-check","consult","work"}
 STATIC = {"index.html":"text/html","style.css":"text/css","panel.js":"text/javascript","work.js":"text/javascript",
-          "stars.js":"text/javascript","logo.svg":"image/svg+xml"}
+          "stars.js":"text/javascript","logo.svg":"image/svg+xml",
+          "studio.html":"text/html","studio.css":"text/css","studio.js":"text/javascript"}
 
 
 async def models():
@@ -205,6 +206,9 @@ class Panel:
 
     async def api(self,op,data):
         self.last_seen=time.monotonic()
+        if op=="studio":
+            from .studio import transact
+            return await asyncio.to_thread(transact,self.root,data)
         if op=="preview":
             plan=work.route(data)
             return {"plan":plan,"digest":agent.fingerprint(plan)}
@@ -295,7 +299,7 @@ class Panel:
         path=req.path_params["path"] or "index.html"
         if req.method=="GET" and path in STATIC:
             raw=(ASSETS/path).read_bytes()
-            if path=="index.html":
+            if path in ("index.html","studio.html"):
                 raw=raw.replace(b"__SESSION__",self.key.encode())
                 self.last_seen=time.monotonic()
             return Response(raw,media_type=STATIC[path],headers={

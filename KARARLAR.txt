@@ -244,3 +244,27 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     azaldı. Toplam kullanım ve süre arttı. Küçük işlerde doğrudan Codex,
     Codex kotası öncelikliyse tek grupta Antigravity kullanılacak.
     Deney ve ayrıntılı kayıtlar outputs/RasatNet/v08 içinde.
+
+27  Andromeda 0.9 · 22 Aralık 2026 · İlk proje merkezi
+    0.8 kendi klasöründe korunur. 0.9 ayrı kısayol, 18769 numaralı
+    yerel port ve kendi .state/studio.db dosyasıyla çalışır. Kişisel
+    kayıtlar taşınmaz. Mevcut Codex MCP kaydı 0.8 üzerinde kalır.
+    Yeni panel proje hedefini, görevleri, kabul koşullarını, sahipliği,
+    bağımlılıkları, kararları ve arayüz sözleşmelerini yerelde tutar.
+    Görev durumu elle kaydedilir. İlerleme, doğrulama sonucu girilen
+    görevlerin ağırlığının toplam iş ağırlığına oranıdır. Durum değişimi
+    tek başına ajan çalıştırmaz. Hazır görev için yalnız kabul koşulu,
+    bağımlılık sonuçları ve seçilen hafıza kayıtları panoya alınır.
+
+28  Andromeda 1.0 için tasarım yönü
+    Ana giriş Andromeda. Codex ve Gemini eş düzey iki mühendis olacak.
+    Liderlik iş alanına göre değişecek. Karşılaştırılabilir yayımlanmış
+    testler başlangıçta yol gösterecek. Yerel sonuçlar biriktikçe ilk
+    denemede başarı, doğruluk, süre ve kalan kota da hesaba katılacak.
+    Küçük modeller silinmeyecek. Yeni proje merkezinde otomatik çağrılmayacak.
+    Gereksiz çağrıları önle. Görev ve sözleşme kimlikleri kullan, tam
+    geçmişi gönderme. İletişim tokenlarını ve bekleme sürelerini ölç.
+    Sıradaki aşamalar kısa mesaj protokolü, ayrı Git worktree alanları,
+    paralel oturumlar, lider seçimi, karşılıklı inceleme ve testli birleştirme.
+    Bu aşamalar henüz etkin değil. Kullanıcı onayı olmadan ek ücretli
+    servis, otomatik yayın veya ana dala birleştirme açılmayacak.

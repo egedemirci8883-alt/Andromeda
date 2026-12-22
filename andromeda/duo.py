@@ -5,6 +5,8 @@ from .core import Blocked,STATE
 from . import bridge,hybrid,work
 
 AGY=STATE/"agy.exe"
+if not AGY.is_file():
+    AGY=STATE.parent.parent/"Andromeda"/".state"/"agy.exe"
 PIN="21c225dd4ffa6f7981768bc51deb5cb16dfb9a99487077776e4c52a67a0b5274ddc849c3e2fa99400a620a5122fed90e446c48ec9ec84004c42c6722668424f2"
 MODEL="gemini-4-neon-medium"
 CLEAN="PATH USERPROFILE SYSTEMROOT TEMP TMP WINDIR APPDATA LOCALAPPDATA COMSPEC SYSTEMDRIVE PATHEXT HOMEDRIVE HOMEPATH PROGRAMDATA".split()

@@ -52,7 +52,7 @@ async def connection():
             data=await rpc("thread/start",dict(cwd=str(ROOT),sandbox="read-only",ephemeral=True))
             th=data["thread"]["id"]
             state=await call("andromeda_status",{})
-            if state.get("version")!=hybrid.VERSION or not {"cases","plan","component","check","batch"}.issubset(state.get("tools",[])):
+            if state.get("version") not in ("0.8",hybrid.VERSION) or not {"cases","plan","component","check","batch","antigravity"}.issubset(state.get("tools",[])):
                 raise Blocked("MCP_VERSION")
             probe=await call("andromeda_task",dict(text="Test senaryoları yaz",tool="tests",complexity="routine",preview=True))
             if probe.get("owner")!="andromeda" or probe.get("tool")!="tests":

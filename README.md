@@ -1,4 +1,12 @@
-# Andromeda · Masaüstü 0.8
+# Andromeda · Masaüstü 0.9
+
+Masaüstünden **Andromeda 0.9** kısayolunu aç. Yeni proje oluştur, hedefini kaydet ve kabul koşullarını yazarak Codex ile Gemini arasında görevleri paylaştır. Görev metni düğmesiyle gerekli kararları seçip kopyalayabilirsin. Çalışmayı ilgili uygulamada başlat. İnceleme sonunda test sonucunu elle gir. Panel bu kaydı doğrulanmış iş olarak sayar. Canlı ajan takibi veya otomatik kod çalıştırma yapmaz.
+
+Proje merkezi http://127.0.0.1:18769/studio.html adresinde çalışır. Kayıtlar .state/studio.db içindedir. Kotaları kontrol et düğmesi iki sağlayıcıya kota sorgusu gönderir. Proje metni gönderilmez. Eski görev ekranına Görev ajanı bağlantısından ulaşabilirsin. Bu ekranın bulut seçenekleri için 0.8 kuralları geçerlidir.
+
+0.8 klasörü ve kısayolu bağımsızdır. 0.9 kendi CLI dosyası yoksa yanındaki Andromeda klasörünün doğrulanmış agy.exe dosyasını kullanır. 0.8 üzerinden kayıtlı MCP aracını değiştirmez. ZIP dosyası kişisel kayıtları ve Google CLI dosyasını içermez.
+
+## 0.8 özellikleri
 
 **Görev ajanı → Codex → Kotaları kontrol et** ile Codex ve Google için beş saatlik ve haftalık kalan yüzdeleri görebilirsin. Bu düğme model çalıştırmaz. Tek başına Gemini için insan modunda Antigravity modelini seç. Ortak görev için Codex’e “Rutin ve paylaşılabilir parçaları andromeda_antigravity ile bir kez hazırla, kontrol et ve entegrasyonu sen yap” yaz. 0.8 öncesinde açılmış bir Codex oturumunda yeni araç görünmüyorsa yeni bir Codex oturumu aç.
 

@@ -1,0 +1,90 @@
+"""Local project ledger. No model, shell or external calls."""
+from contextlib import closing
+import json
+import sqlite3
+import time
+from .core import Blocked
+
+STATES={"todo":["doing"],"doing":["review","todo"],"review":["done","doing"],"done":[]}
+def ensure(ok,code="BAD_INPUT"):
+    if not ok: raise Blocked(code)
+
+def value(data,key,limit,required=True):
+    v=data.get(key,"")
+    ensure(isinstance(v,str) and len(v)<=limit and "\0" not in v and (not required or v.strip()))
+    return v.strip()
+
+def transact(root,data):
+    ensure(isinstance(data,dict))
+    root.mkdir(parents=True,exist_ok=True)
+    with closing(sqlite3.connect(root/"studio.db",timeout=4)) as db,db:
+        db.execute("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, rev INTEGER, body TEXT)")
+        db.execute("BEGIN IMMEDIATE")
+        op=data.get("op","read")
+        pid=data.get("id")
+        ensure(pid is None or type(pid) is int)
+        if op=="create":
+            p=dict(name=value(data,"name",75),goal=value(data,"goal",3500),tasks=[],notes=[],events=[])
+            pid=db.execute("INSERT INTO projects(rev,body) VALUES(0,'{}')").lastrowid
+            rev=0
+            msg="Proje oluşturuldu"
+        else:
+            if pid is None and op=="read":
+                pid=db.execute("SELECT max(id) FROM projects").fetchone()[0]
+                if pid is None:return dict(projects=[],project=None)
+            row=db.execute("SELECT rev,body FROM projects WHERE id=?",(pid,)).fetchone()
+            ensure(row,"NOT_FOUND")
+            rev,body=row
+            p=json.loads(body)
+            if op!="read":ensure(data.get("rev")==rev,"STALE")
+        tasks=p["tasks"]
+        def task(n):
+            ensure(type(n) is int and 1<=n<=len(tasks))
+            return tasks[n-1]
+        def ready(t):
+            return all(task(d)["state"]=="done" for d in t["deps"])
+        if op=="task":
+            owner=data.get("owner")
+            deps=data.get("deps",[])
+            weight=data.get("weight",1)
+            ensure(owner in ("Codex","Gemini") and type(weight) is int and 1<=weight<=10)
+            ensure(isinstance(deps,list) and len(deps)<=30 and len(tasks)<500)
+            for d in deps:task(d)
+            ensure(len(set(deps))==len(deps))
+            tasks.append(dict(id=len(tasks)+1,title=value(data,"title",170),owner=owner,
+                criteria=value(data,"criteria",800),weight=weight,deps=deps,state="todo",proof=""))
+            msg=f"T{len(tasks)} · {owner} görevi eklendi"
+        elif op=="move":
+            t=task(data.get("task"))
+            state=data.get("state")
+            ensure(state in STATES[t["state"]])
+            ensure(ready(t),"DEPENDENCY")
+            if state=="doing":
+                ensure(not any(x["owner"]==t["owner"] and x["state"]=="doing" for x in tasks),"BUSY")
+            if state=="done":t["proof"]=value(data,"proof",500)
+            t["state"]=state
+            msg=f"T{t['id']} · {t['owner']} · "+dict(todo="Sıraya alındı",doing="Üzerinde çalışılıyor",
+                review="İncelemeye alındı",done="Doğrulama kaydedildi")[state]
+        elif op=="note":
+            kind=data.get("kind")
+            ensure(kind in ("Karar","Not","Sözleşme"))
+            ident="M"+str(len(p["notes"])+1)
+            p["notes"].append(dict(ref=ident,kind=kind,text=value(data,"text",1800),at=int(time.time())))
+            msg=f"{ident} · {kind} eklendi"
+        elif op=="assign":
+            t=task(data.get("task"))
+            ensure(t["state"]=="todo")
+            t["owner"]="Gemini" if t["owner"]=="Codex" else "Codex"
+            msg=f"T{t['id']} · {t['owner']} sorumluluğuna geçti"
+        else:ensure(op in ("create","read"))
+        if op!="read":
+            rev+=1
+            p["events"].insert(0,dict(at=int(time.time()),text=msg))
+            db.execute("UPDATE projects SET body=?,rev=? WHERE id=?",(json.dumps(p,ensure_ascii=False),rev,pid))
+        projects=[dict(id=k,name=n) for k,n in db.execute("SELECT id,json_extract(body,'$.name') FROM projects ORDER BY id DESC")]
+        for t in tasks:t["blocked"]=not ready(t)
+        total=sum(t["weight"] for t in tasks)
+        done=sum(t["weight"] for t in tasks if t["state"]=="done")
+        p.update(id=pid,rev=rev,total=total,done=done,progress=100*done//total if total else 0)
+        return dict(projects=projects,project=p)
+
