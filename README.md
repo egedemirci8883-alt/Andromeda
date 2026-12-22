@@ -1,4 +1,6 @@
-# Andromeda · Masaüstü 0.9.2
+# Andromeda · Masaüstü 0.9.3
+
+**0.9.3** ile yerel paralel oturum koordinatörü (`andromeda/sessions.py`) ve proje merkezinde **Paralel oturumlar** paneli eklendi. Codex ve Gemini aynı çalışmada kendi izole Git çalışma ağaçlarında eşzamanlı oturum açabilir; ajan başına tek aktif kiralama (`AGENT_BUSY`) ve oturumlar arası ayrık dosya sahipliği SQLite `BEGIN IMMEDIATE` kilidiyle korunur. Süresi dolan oturumlar kirli çalışma dosyalarına dokunmadan kurtarılır (`LEASE_EXPIRED`); oturum kapanışı doğrulama kanıtı yerine geçmez.
 
 **0.9.2** ile yerel Git Worktree altyapısı (`andromeda/worktree.py`) ve proje merkezinde görev bazlı dosya sahipliği eklendi. Aynı dosya veya klasör Codex ve Gemini arasında paylaşılamaz; özel dosyalar (`.state`, `.env*`, `*.db`, `*.key`, `*.log`) engellenir. Ayrı `andromeda/<run_id>/{codex,gemini,integration}` çalışma ağaçları oluşturulur; kirli çalışma alanları korunur, ana dala doğrudan birleştirme yapılmaz, çakışmada veya test başarısızlığında entegrasyon geri alınır.
 

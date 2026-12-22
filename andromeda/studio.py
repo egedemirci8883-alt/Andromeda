@@ -60,6 +60,7 @@ def transact(root,data):
             if op!="read":ensure(data.get("rev")==rev,"STALE")
         tasks=p["tasks"]
         mailbox=p.setdefault("messages",[])
+        sessions=p.setdefault("sessions",[])
         def task(n):
             ensure(type(n) is int and 1<=n<=len(tasks))
             return tasks[n-1]
@@ -86,7 +87,13 @@ def transact(root,data):
             if state=="doing":
                 ensure(not any(x["owner"]==t["owner"] and x["state"]=="doing" for x in tasks),"BUSY")
             if state=="done":t["proof"]=value(data,"proof",500)
+            prev_state=t["state"]
             t["state"]=state
+            if prev_state=="doing" and state in ("review","todo"):
+                for s in sessions:
+                    if s["task"]==t["id"] and s["state"]=="active":
+                        s["state"]="review" if state=="review" else "paused"
+                        s["ended_at"]=int(time.time())
             msg=f"T{t['id']} · {t['owner']} · "+dict(todo="Sıraya alındı",doing="Üzerinde çalışılıyor",
                 review="İncelemeye alındı",done="Doğrulama kaydedildi")[state]
         elif op=="note":
@@ -131,7 +138,44 @@ def transact(root,data):
             ensure(t["state"]!="done")
             t["files"]=normalize_files(data.get("files",[]))
             check_ownership(tasks)
+            for s in sessions:
+                if s["task"]==t["id"] and s["state"]=="active":
+                    s["files"]=list(t["files"])
             msg=f"T{t['id']} · Dosya sahipliği güncellendi ({len(t['files'])})"
+        elif op=="session_start":
+            t=task(data.get("task"))
+            ensure(t["state"] in ("todo","doing"))
+            ensure(ready(t),"DEPENDENCY")
+            ensure(not any(s["owner"]==t["owner"] and s["state"]=="active" for s in sessions),"BUSY")
+            if t["state"]=="todo":
+                ensure(not any(x["owner"]==t["owner"] and x["state"]=="doing" for x in tasks),"BUSY")
+                t["state"]="doing"
+            check_ownership(tasks)
+            sid=len(sessions)+1
+            ref=f"S{sid}"
+            sessions.append(dict(
+                id=sid,ref=ref,task=t["id"],owner=t["owner"],
+                branch=branch_name(f"p{pid}",t["owner"].lower()),
+                files=list(t.get("files",[])),state="active",
+                started_at=int(time.time()),ended_at=None,note=""
+            ))
+            msg=f"{ref} · {t['owner']} paralel oturumu başladı · T{t['id']}"
+        elif op=="session_end":
+            sid=data.get("session")
+            ensure(type(sid) is int and 1<=sid<=len(sessions))
+            s=sessions[sid-1]
+            ensure(s["state"]=="active","SESSION_CLOSED")
+            outcome=data.get("outcome")
+            ensure(outcome in ("review","paused","failed"))
+            note=value(data,"note",240,required=False)
+            s["state"]=outcome
+            s["ended_at"]=int(time.time())
+            s["note"]=note
+            t=task(s["task"])
+            if t["state"]=="doing":
+                t["state"]="review" if outcome=="review" else "todo"
+            label=dict(review="incelemeye alındı",paused="duraklatıldı",failed="hata ile kapandı")[outcome]
+            msg=f"{s['ref']} · {s['owner']} oturumu {label} · T{t['id']}"
         else:ensure(op in ("create","read"))
         if op!="read":
             rev+=1

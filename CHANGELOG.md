@@ -2,6 +2,11 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.9.3 · Paralel oturumlar
+
+* `andromeda/sessions.py` eklendi: SQLite `BEGIN IMMEDIATE` kilitli paralel oturum yöneticisi (`SessionManager`), Codex ve Gemini için aynı çalışmada eşzamanlı izole worktree oturumları, ajan başına tek aktif kiralama (`AGENT_BUSY`), kalp atışı, kirli dosyaları koruyan kira kurtarma (`LEASE_EXPIRED`) ve hata/ihlal yalıtımlı eşzamanlı koşucu (`run_parallel`).
+* Proje merkezine (`andromeda/studio.py`, `ui/studio.*`) yerel paralel oturum takibi (`session_start`/`session_end`) ve **Paralel oturumlar** paneli eklendi. 126 yerel test geçti.
+
 ## 0.9.2 · Yerel Git Worktree altyapısı
 
 * `andromeda/worktree.py` eklendi: tam Git kök denetimi (üst klasör deposu reddi), özel dosya koruması (`.state`, `.env*`, `*.db`, `*.key`, `*.log`), tek sahip dosya kuralı, kirli çalışma alanı koruması ve ayrı `codex`/`gemini`/`integration` çalışma ağaçları.

@@ -303,3 +303,20 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     deterministik worktree dal planını ekledi; studio.py alt süreç çağırmaz.
     Gerçek geçici Git depolarında 10 yeni test dahil 119 yerel test ve
     node --check ui/studio.js geçti. Ek kredi veya ücretli API kullanılmadı.
+
+32  0.9.2 GitHub yayını ve Andromeda 0.9.3 · 22 Aralık 2026 · Paralel oturumlar
+    Kullanıcı onayıyla Andromeda-0.9.2.zip yerel yedeği oluşturuldu ve
+    kişisel ayarlardan arındırılmış yayın kopyası (outputs/GitHub/Andromeda,
+    NVIDIA_API_KEY yalnız ortam değişkeni, yerel kod profili kapalı)
+    v0.9.2 etiketi ve Türkçe sürüm notlarıyla GitHub'a yayımlandı.
+    Ardından 0.9.3 geliştirildi. andromeda/sessions.py (SQLite BEGIN IMMEDIATE
+    kilidiyle) Codex ve Gemini için aynı çalışmada eşzamanlı paralel oturum
+    açılmasını, ajan başına tek aktif oturumu (AGENT_BUSY), aktif oturumlar
+    arasında ayrık dosya sahipliğini, kira süresi dolan oturumların kirli
+    dosyalara dokunmadan kurtarılmasını (LEASE_EXPIRED) ve ayrı iş parçacıklarında
+    çalışan oturumların yalnızca entegrasyon dalına test kapılı birleştirilmesini
+    sağlar. Bir ajanın sahiplik ihlali veya çalışma hatası diğer ajanı etkilemez.
+    andromeda/studio.py ve ui/studio.* yerel paralel oturum takibi eklendi
+    (session_start/session_end); oturum kapanışı görev doğrulaması sayılmaz.
+    Gerçek eşzamanlı iş parçacığı ve geçici Git depo testleri dahil 126 yerel
+    test ve node --check ui/studio.js geçti. Ek ücretli çağrı yapılmadı.
