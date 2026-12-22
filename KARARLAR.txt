@@ -338,3 +338,18 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     olarak çapraz inceleyici (reviewer) eşleştirilir. Studio paneli alan,
     ölçüt kaydı ve rework takibini (review->doing) destekler. 132 yerel test ve
     node --check ui/studio.js geçti.
+
+34  Andromeda 0.9.5 · 22 Aralık 2026 · Çapraz inceleme ve kontrollü entegrasyon
+    andromeda/review.py eklendi ve 0.9.1-0.9.4 katmanlarını (wire, worktree,
+    sessions, leadership) uçtan uca bağladı. Kendi kendini onaylama kesin
+    yasaktır (SELF_REVIEW_FORBIDDEN); onay yalnız eş düzey diğer mühendis
+    tarafından, kabul koşulu denetimi işaretlenerek (CRITERIA_UNCHECKED) ve
+    kaynak dalın tam commit SHA değerine sabitlenerek verilebilir. Onay sonrası
+    yeni commit eklenirse eski onay geçersiz kalır (STALE_REVIEW).
+    controlled_integrate, eş düzey APPROVE + güncel SHA eşleşmesi + dosya
+    sahipliği + özel dosya koruması + çakışma durdurma + geçen test kapısı
+    olmadan integration dalına birleştirme yapmaz; ana dala doğrudan birleştirme
+    kapalıdır. Studio paneline op="review", require_review desteği ve Çapraz
+    incelemeler bölümü eklendi. Gerçek geçici Git depolarında 0.9.1-0.9.5 uçtan
+    uca akış testi dahil 138 yerel test ve node --check ui/studio.js geçti.
+    v0.9.5 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.

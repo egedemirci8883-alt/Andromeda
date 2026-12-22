@@ -117,7 +117,7 @@ function card(name){
 }
 const codes={REQ:'Bilgi isteği',READY:'Hazır',BLOCK:'Engel',REVIEW:'İnceleme isteği',DONE:'Tamamlandı'};
 const sessionStates={active:'Aktif',review:'İncelemede',paused:'Duraklatıldı',failed:'Hata'};
-Object.assign(errors,{WIRE_INVALID:'Mesaj biçimini ve boşlukları kontrol et. En fazla 8 kayıt seç.',WIRE_REF:'Bu projede böyle bir kayıt yok.',WIRE_DUP:'Aynı mesaj zaten bekliyor.',BAD_PATH:'Geçersiz dosya yolu. Göreli yol kullan (örn. andromeda/wire.py).',PRIVATE_PATH:'Özel veya gizli dosyalar (.state, .env, .db, .key) sahipliğe eklenemez.',FILE_OWNERSHIP_CONFLICT:'Aynı dosya veya klasör iki sorumluya birden atanamaz.',SESSION_CLOSED:'Bu oturum zaten kapatıldı.',BAD_BENCHMARK:'Geçerli kaynak, metrik, YYYY-AA-GG tarihi ve sayısal Codex/Gemini skorları gir.'});
+Object.assign(errors,{WIRE_INVALID:'Mesaj biçimini ve boşlukları kontrol et. En fazla 8 kayıt seç.',WIRE_REF:'Bu projede böyle bir kayıt yok.',WIRE_DUP:'Aynı mesaj zaten bekliyor.',BAD_PATH:'Geçersiz dosya yolu. Göreli yol kullan (örn. andromeda/wire.py).',PRIVATE_PATH:'Özel veya gizli dosyalar (.state, .env, .db, .key) sahipliğe eklenemez.',FILE_OWNERSHIP_CONFLICT:'Aynı dosya veya klasör iki sorumluya birden atanamaz.',SESSION_CLOSED:'Bu oturum zaten kapatıldı.',BAD_BENCHMARK:'Geçerli kaynak, metrik, YYYY-AA-GG tarihi ve sayısal Codex/Gemini skorları gir.',SELF_REVIEW_FORBIDDEN:'Görevin sahibi kendi işini çapraz onaylayamaz; diğer mühendis incelemelidir.',CRITERIA_UNCHECKED:'Onay için kabul koşullarının denetlendiğini işaretle.',REVIEW_REQUIRED:'Tamamlamadan önce eş düzey çapraz inceleme onayı gerekiyor.'});
 function parseFiles(raw){return (raw||'').split(/[\r\n,]+/).map(s=>s.trim()).filter(Boolean)}
 function message(t){
  modal('Kısa mesaj · T'+t.id,()=>{
@@ -155,6 +155,29 @@ function endSession(s,outcome){
   const n=field('Kısa not (isteğe bağlı)','note','input',240);n.required=false;
   fields.append(el('small','','Yerel oturum kaydı kapanır. Görev doğrulama kanıtı olmadan tamamlandı sayılmaz.'));
  },f=>change('session_end',{session:s.id,outcome,note:f.get('note')||''}),'Kaydet')
+}
+function crossReview(t){
+ const peer=t.owner==='Codex'?'Gemini':'Codex';
+ modal('Çapraz inceleme · T'+t.id,()=>{
+  const rev=field('İnceleyici (eş düzey mühendis)','reviewer','select',0,agents.map(x=>[x,x]));rev.value=peer;
+  field('Karar','verdict','select',0,[['APPROVE','Onayla (APPROVE)'],['CHANGES_REQUESTED','Düzeltme iste (CHANGES_REQUESTED)']]);
+  const sha=field('İncelenen commit SHA (isteğe bağlı)','commit','input',40);sha.required=false;sha.placeholder='örn. 3660e0d';
+  field('İnceleme özeti','summary','textarea',400);
+  const lbl=el('label'),cb=el('input');cb.type='checkbox';cb.name='criteria_checked';cb.value='1';lbl.append(cb,'Kabul koşulu ve testler incelendi');fields.append(lbl);
+  fields.append(el('small','','Görevin sahibi ('+t.owner+') kendi işini onaylayamaz. Düzeltme istenirse görev çalışılıyor durumuna döner.'));
+ },f=>change('review',{task:t.id,reviewer:f.get('reviewer'),verdict:f.get('verdict'),commit:f.get('commit')||'',summary:f.get('summary'),criteria_checked:f.get('criteria_checked')==='1'}))
+}
+function reviewsBox(p){
+ const all=p.reviews||[];
+ const b=box('box',box('row',el('h2','','Çapraz incelemeler'),el('small','tag',all.length+' kayıt')));
+ if(!all.length)b.append(el('p','empty','İncelemedeki görevlerde Çapraz inceleme ile diğer mühendisin onay veya düzeltme kaydını tut.'));
+ for(const r of [...all].reverse().slice(0,8)){
+  b.append(box('item',
+   box('row',el('small','tag',r.ref+' · T'+r.task+' · '+r.reviewer+' → '+r.author),el('small',r.verdict==='APPROVE'?'good':'hold',r.verdict==='APPROVE'?'Onaylandı':'Düzeltme')),
+   el('p','',r.summary+(r.commit?' ('+r.commit+')':''))
+  ))
+ }
+ return b
 }
 function leadershipBox(p){
  const board=p.leadership;if(!board)return '';
@@ -197,6 +220,7 @@ function worktreeBox(p){
 }
 function item(t){
  const b=box('item',box('row',el('small','','T'+t.id+' · '+t.owner+' · '+(domains[t.domain]||'Genel')+' · '+t.weight+' puan'),el('small',t.blocked?'hold':t.state==='done'?'good':'tag',t.blocked?'Bekliyor':states[t.state])),el('h3','',t.title),el('p','',t.criteria));
+ if(t.approved_by)b.append(el('small','good','Çapraz onay · '+t.approved_by));
  if(t.files?.length)b.append(el('small','','Dosyalar · '+t.files.join(', ')));
  if(t.deps.length)b.append(el('small','','Ön koşul · '+t.deps.map(x=>'T'+x).join(', ')));
  const line=box('line'),move=state=>change('move',{task:t.id,state});
@@ -208,7 +232,7 @@ function item(t){
   line.append(btn('Sorumluyu değiştir',()=>change('assign',{task:t.id})))
  }
  if(t.state==='doing')line.append(btn('İncelemeye al',()=>move('review')),btn('Sıraya al',()=>move('todo')));
- if(t.state==='review')line.append(btn('Doğrula',()=>modal('Doğrulama kaydı',()=>field('Test veya inceleme sonucu','proof','textarea',500),f=>change('move',{state:'done',task:t.id,proof:f.get('proof')})),'primary'),btn('Geri gönder',()=>move('doing')));
+ if(t.state==='review')line.append(btn('Çapraz inceleme',()=>crossReview(t)),btn('Doğrula',()=>modal('Doğrulama kaydı',()=>field('Test veya inceleme sonucu','proof','textarea',500),f=>change('move',{state:'done',task:t.id,proof:f.get('proof')})),'primary'),btn('Geri gönder',()=>move('doing')));
  if(t.proof)b.append(el('p','good',t.proof));
  if(t.state!=='done')line.append(btn('Dosyalar',()=>editFiles(t)));
  if(!t.blocked&&t.state!=='done')line.append(btn('Görev metni',()=>brief(t)));
@@ -232,7 +256,7 @@ function render(){
  for(const n of [...p.notes].reverse())notes.append(box('item',el('small','tag',n.ref+' · '+n.kind),el('p','',n.text)));
  const events=box('box',el('h2','','Son hareketler'));
  for(const e of p.events.slice(0,12))events.append(box('item',el('small','',new Date(e.at*1000).toLocaleString('tr-TR')),el('p','',e.text)));
- v.append(box('lower',tasks,box('',sessionsBox(p),leadershipBox(p),worktreeBox(p),inbox(p),notes,events)))
+ v.append(box('lower',tasks,box('',sessionsBox(p),reviewsBox(p),leadershipBox(p),worktreeBox(p),inbox(p),notes,events)))
 }
 $('#quota').onclick=async e=>{
  const b=e.currentTarget;b.disabled=true;b.textContent='Sorgulanıyor…';

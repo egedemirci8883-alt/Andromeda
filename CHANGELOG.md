@@ -2,6 +2,12 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.9.5 · Çapraz inceleme ve kontrollü entegrasyon
+
+* `andromeda/review.py` eklendi: SQLite tabanlı `ReviewLedger`, kendi kendini onaylama yasağı (`SELF_REVIEW_FORBIDDEN`), kabul koşulu onayı (`CRITERIA_UNCHECKED`), commit SHA sabitleme (`STALE_REVIEW`), kompakt fark paketi (`build_review_packet`) ve çapraz onay + test kapılı `controlled_integrate`.
+* Proje merkezine (`andromeda/studio.py`, `ui/studio.*`) `op="review"`, isteğe bağlı `require_review` kapısı ve **Çapraz incelemeler** bölümü eklendi.
+* Geçici Git deposunda 0.9.1–0.9.5 uçtan uca akış testi dahil 138 yerel test geçti.
+
 ## 0.9.4 · Alana göre dönüşümlü liderlik
 
 * `andromeda/leadership.py` eklendi: uydurma skor olmadan %5 altı kota koruması, ajan başına en az 3 yerel doğrulama sonucuna dayalı sıralama (doğruluk, ilk denemede başarı, medyan süre), açık kaynaklı karşılaştırılabilir yayımlanan ölçütler ve veri yoksa açık `unverified_default` dönüşümü + eş düzey inceleyici (`reviewer`) eşleştirmesi.

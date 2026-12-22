@@ -1,4 +1,6 @@
-# Andromeda · Masaüstü 0.9.4
+# Andromeda · Masaüstü 0.9.5
+
+**0.9.5** ile çapraz inceleme ve kontrollü entegrasyon (`andromeda/review.py`) eklendi. Görev sahibi kendi dalını onaylayamaz (`SELF_REVIEW_FORBIDDEN`); eş düzey diğer mühendis inceleme paketini (`build_review_packet`) ve kabul koşullarını onaylayarak tam commit SHA değerine sabitler (`STALE_REVIEW` koruması). `controlled_integrate`, eş düzey onay ve geçen test kapısı olmadan `integration` dalına birleştirme yapmaz; ana dal korunur. Proje merkezinde **Çapraz incelemeler** bölümü ve görev kartında **Çapraz inceleme** düğmesi yer alır.
 
 **0.9.4** ile alana göre dönüşümlü liderlik (`andromeda/leadership.py`) ve proje merkezinde **Alana göre liderlik** panosu eklendi. Uydurma skor kullanılmaz; lider seçimi %5 kota korumasına, ajan başına en az 3 yerel doğrulama sonucuna (doğruluk, ilk denemede başarı, medyan süre) ve açık kaynaklı karşılaştırılabilir yayımlanan ölçütlere dayanır. Ölçüm yoksa karar açıkça `Doğrulanmadı · varsayılan` olarak gösterilir ve diğer mühendis otomatik çapraz inceleyici eşleştirilir. `Andromeda.pyw` sürümü dinamik kontrol eder.
 

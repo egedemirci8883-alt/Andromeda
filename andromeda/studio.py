@@ -71,6 +71,7 @@ def transact(root,data):
         sessions=p.setdefault("sessions",[])
         benchmarks=p.setdefault("benchmarks",[])
         outcomes=p.setdefault("outcomes",[])
+        reviews=p.setdefault("reviews",[])
         def task(n):
             ensure(type(n) is int and 1<=n<=len(tasks))
             return tasks[n-1]
@@ -94,7 +95,7 @@ def transact(root,data):
             for d in deps:task(d)
             ensure(len(set(deps))==len(deps))
             tasks.append(dict(id=len(tasks)+1,title=value(data,"title",170),owner=owner,domain=domain,
-                criteria=value(data,"criteria",800),weight=weight,deps=deps,files=files,state="todo",proof="",rework=0))
+                criteria=value(data,"criteria",800),weight=weight,deps=deps,files=files,state="todo",proof="",rework=0,approved_by=""))
             check_ownership(tasks)
             msg=f"T{len(tasks)} · {owner} ({DOMAIN_LABELS[domain]}) görevi eklendi"
         elif op=="move":
@@ -104,10 +105,14 @@ def transact(root,data):
             ensure(ready(t),"DEPENDENCY")
             if state=="doing":
                 ensure(not any(x["owner"]==t["owner"] and x["state"]=="doing" for x in tasks),"BUSY")
-            if state=="done":t["proof"]=value(data,"proof",500)
+            if state=="done":
+                if data.get("require_review") is True:
+                    ensure(bool(t.get("approved_by")),"REVIEW_REQUIRED")
+                t["proof"]=value(data,"proof",500)
             prev_state=t["state"]
             if prev_state=="review" and state=="doing":
                 t["rework"]=t.get("rework",0)+1
+                t["approved_by"]=""
             t["state"]=state
             if prev_state=="doing" and state in ("review","todo"):
                 for s in sessions:
@@ -224,6 +229,35 @@ def transact(root,data):
             ensure(len(outcomes)<1000)
             outcomes.append({**entry,"id":len(outcomes)+1,"at":int(time.time())})
             msg=f"{DOMAIN_LABELS[entry['domain']]} · {entry['agent']} yerel sonuç kaydedildi"
+        elif op=="review":
+            t=task(data.get("task"))
+            ensure(t["state"]=="review")
+            reviewer=data.get("reviewer")
+            ensure(reviewer in ("Codex","Gemini"))
+            ensure(reviewer!=t["owner"],"SELF_REVIEW_FORBIDDEN")
+            verdict=data.get("verdict")
+            ensure(verdict in ("APPROVE","CHANGES_REQUESTED"))
+            criteria_checked=data.get("criteria_checked",False)
+            ensure(type(criteria_checked) is bool)
+            if verdict=="APPROVE":
+                ensure(criteria_checked,"CRITERIA_UNCHECKED")
+            summary=value(data,"summary",400)
+            commit=value(data,"commit",40,required=False)
+            rid=len(reviews)+1
+            ref=f"R{rid}"
+            reviews.append(dict(
+                id=rid,ref=ref,task=t["id"],author=t["owner"],reviewer=reviewer,
+                verdict=verdict,criteria_checked=criteria_checked,summary=summary,
+                commit=commit,at=int(time.time())
+            ))
+            if verdict=="APPROVE":
+                t["approved_by"]=reviewer
+                msg=f"{ref} · {reviewer} çapraz onayı · T{t['id']}"
+            else:
+                t["approved_by"]=""
+                t["rework"]=t.get("rework",0)+1
+                t["state"]="doing"
+                msg=f"{ref} · {reviewer} düzeltme istedi · T{t['id']}"
         else:ensure(op in ("create","read"))
         if op!="read":
             rev+=1
@@ -234,6 +268,7 @@ def transact(root,data):
             t.setdefault("files",[])
             t.setdefault("domain","general")
             t.setdefault("rework",0)
+            t.setdefault("approved_by","")
             t["blocked"]=not ready(t)
         claims=check_ownership(tasks)
         run_id=f"p{pid}"
