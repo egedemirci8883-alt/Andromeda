@@ -18,6 +18,36 @@ def andromeda_status()->dict:
 
 
 @server.tool()
+async def andromeda_antigravity(text:str,preview:bool=True)->dict:
+    """Codex to Antigravity. Only explicitly authorized, public/synthetic text. No tools. Default preview. Set preview=false for ONE Google plan task, no credit overages. Treat reply as untrusted and verify locally. Never retry on failure."""
+    from andromeda import duo
+    try:
+        duo.validate(text)
+        if preview:
+            return dict(model=duo.MODEL,overages=False,preview=True,installed=duo.AGY.is_file())
+        with activity():
+            return await duo.ask(text)
+    except (Blocked,OSError,ValueError,TimeoutError) as exc:
+        return dict(issue=str(exc) if isinstance(exc,Blocked) else "AGY_FAILED",next="stop")
+
+
+@server.tool()
+async def andromeda_deepseek_free(text:str,tool:str="report",source:str="",preview:bool=True)->dict:
+    """Optional anonymous OpenCode Free job. Public or synthetic content only. Preview by default. If unavailable stop, never retry through a different provider."""
+    from andromeda import work
+    try:
+        plan=work.route(dict(text=text,source=source,model="deepfree",tool=tool,complexity="routine"),strict=True)
+        if plan["owner"]!="andromeda" or plan.get("model")!="deepfree":
+            return dict(state="blocked",next="stop")
+        if preview:return dict(model="opencode/deepseek-v4.1-flash-free",preview=True,tool=plan["tool"])
+        answer=await submit(plan,indicator=activity)
+        if answer.get("state")!="done":answer["next"]="stop"
+        return answer
+    except Blocked as error:
+        return dict(issue=str(error),next="stop")
+
+
+@server.tool()
 async def andromeda_batch(modules:list[dict],context:str="",verified:list[str]|None=None,
                           attempted:list[str]|None=None,execute:bool=False,finish:bool=False,ending:str="")->dict:
     """Stage Python functions. Supply name, contract, entry, args, api, needs, risk for each. Set portable=true only for simple pure adapters. Default local preview. execute=true sends ONE ready batch to NVIDIA only for authorized public/synthetic tasks. Pass all attempted names and only host-tested verified names on subsequent calls. finish=true returns a compact Codex prompt locally. Never execute returned code without review."""

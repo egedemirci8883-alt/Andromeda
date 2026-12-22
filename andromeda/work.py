@@ -9,7 +9,7 @@ import time
 from .core import Blocked
 from . import cloud, hybrid
 
-MODELS = {"super":"Super VL","ultra":"Ultra","lightning":"Lightning","local":"Qwen 4B"}
+MODELS = {"super":"Super VL","ultra":"Ultra","lightning":"Lightning","local":"Qwen 4B","deepfree":"DeepSeek V4.1 Flash 1214 Free","agy":"Antigravity · Gemini Neon"}
 # tool: title, default model, model output format, file
 TOOLS = {
     "tests":("Test taslağı","super",'Output ONLY a JSON array of arrays. No objects, no markdown, no header. Each row contains exactly 3 strings (test name, concrete input, expected result). Use 3 to 10 unique cases. Example format: [["Normal","x=2","Kabul"],["Sınır","x=1","Kabul"],["Geçersiz","x=-1","Ret"]]. Do not claim tests were run.',"testler.csv"),
@@ -103,6 +103,8 @@ def route(data,*,strict=False):
         source=stats(source)
     elif len(source)>12000:
         raise Blocked("SOURCE_LENGTH")
+    if model in ("deepfree","agy") and data.get("check"):
+        raise Blocked("FREE_REVIEW")
     critic=("lightning" if model=="super" else "super") if data.get("check") is True else None
     origin=data.get("origin")
     if origin is not None and (not isinstance(origin,str) or not re.fullmatch("[a-f0-9]{16}",origin)):
@@ -205,6 +207,17 @@ async def run(job,plan,progress):
             text=response.get("content") or ""
             tokens=local.last_usage.get("total_tokens")
             finish="length" if local.last_usage.get("completion_tokens",0)>=plan["limit"] else "stop"
+        elif plan["model"]=="agy":
+            from . import duo
+            if plan["critic"]:raise Blocked("FREE_REVIEW")
+            progress["stage"]="Antigravity · Plan kotası kontrol ediliyor"
+            answer=await duo.ask(instruction+"\n"+prompt,job.root)
+            text,tokens,finish=answer["reply"],answer["usage"].get("total_tokens"),"stop"
+        elif plan["model"]=="deepfree":
+            from . import opencode_free
+            if plan["critic"]:raise Blocked("FREE_REVIEW")
+            progress["stage"]="OpenCode · Ücretsiz erişim kontrol ediliyor"
+            text,tokens,finish=await opencode_free.complete(instruction+"\n"+prompt)
         else:
             text,tokens,finish=await cloud.complete(plan["model"],messages,limit=plan["limit"],progress=report,direct=True)
         if finish=="length":

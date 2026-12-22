@@ -213,3 +213,34 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     Gruplu üretim isteğe bağlı kalacak. Hız ve toplam tüketim önemliyse
     bu tip işlerde doğrudan Codex’i tercih et. Tek koşuyu genelleme.
     Ham ölçümler ve denetim sonuçları outputs/RasatNet klasöründe.
+
+24  OpenCode DeepSeek Free · 18 Aralık 2026
+    0.7.1 sürümünde Görev ajanına ve MCP'ye isteğe bağlı OpenCode Free
+    eklendi. Yalnız opencode/deepseek-v4.1-flash-free kabul edilir.
+    Her yeni üretimde ad ve sıfır fiyat doğrulanır. Ücretli alternatif ve
+    ikinci model kapalıdır. OpenCode geçici klasörde, kişisel hesap veya
+    API anahtarı aktarılmadan kullanılır. Ücretsiz erişim süreli olabilir.
+    Canlı test ücretsiz kullanım sınırında durdu. Bu nedenle başarıyla
+    model çıktısı alındığı henüz doğrulanmadı. Otomatik seçim değişmedi.
+
+25  Andromeda 0.8 · 22 Aralık 2026
+    Codex görev dağılımını ve entegrasyonu yönetir. andromeda_antigravity
+    MCP aracı yalnız açıkça izin verilen, paylaşılabilir metni Antigravity
+    CLI 1.6.2 üzerinden Gemini Neon Medium’a iletir. Önizleme varsayılandır.
+    Google tarafında useG1Credits=false, modelProvider boş, araçlar strict.
+    API anahtarı aktarılmaz. Kota doğrulanamazsa veya iki Google kotasından
+    biri %5 altındaysa dur. Yeniden deneme ve ücretli yedek sağlayıcı yok.
+    Deneyde Codex planı Plus, ek kredi bakiyesi sıfırdı. Ek kredi satın
+    alınmadı. Bu denetimler diğer uygulamaların fatura ayarlarını değiştirmez.
+    Kullanıcı isteği gereği geçmiş ölçümler için tekrar üretim yapma.
+
+26  RasatNet · Aynı 1.200 ana ve 100 stres testi
+    Tüm yöntemler 1.300/1.300 geçti. 0.7 ve yalnız Codex çıktıları arşivle
+    eşleştirilip yeniden sınandı. 0.8 sıfırdan bir Google ve bir Codex
+    çağrısıyla üretildi. 16 Gemini modülü ön kontrolleri geçti. Codex dört
+    entegrasyon modülü yazdı. Codex toplamı doğrudan 12.171, 0.7 ile 11.471,
+    0.8 ile 10.573. 0.8 ayrıca 21.269 Gemini tokenı kullandı. Üretim süreleri
+    31,219 / 44,425 / 64,140 sn. Yalnız Codex’e göre Codex tüketimi %13,13
+    azaldı. Toplam kullanım ve süre arttı. Küçük işlerde doğrudan Codex,
+    Codex kotası öncelikliyse tek grupta Antigravity kullanılacak.
+    Deney ve ayrıntılı kayıtlar outputs/RasatNet/v08 içinde.

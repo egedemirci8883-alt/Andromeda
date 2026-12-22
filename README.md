@@ -1,4 +1,18 @@
-# Andromeda · Masaüstü 0.7
+# Andromeda · Masaüstü 0.8
+
+**Görev ajanı → Codex → Kotaları kontrol et** ile Codex ve Google için beş saatlik ve haftalık kalan yüzdeleri görebilirsin. Bu düğme model çalıştırmaz. Tek başına Gemini için insan modunda Antigravity modelini seç. Ortak görev için Codex’e “Rutin ve paylaşılabilir parçaları andromeda_antigravity ile bir kez hazırla, kontrol et ve entegrasyonu sen yap” yaz. 0.8 öncesinde açılmış bir Codex oturumunda yeni araç görünmüyorsa yeni bir Codex oturumu aç.
+
+MCP aracı varsayılan olarak önizleme yapar. Onaylı bir işte preview=false seçildiğinde en fazla 8.500 karakterlik metin tek Google görevine gider. Üretilen kod çalıştırılmaz. Codex denetimi ve proje testleri ayrıca yapılır. Taraflar birbirlerine hesap bilgisi aktarmaz. Mevcut NVIDIA, OpenCode ve hibrit seçim yolları ayrı çalışır. Ek kredi güvencesi için otomatik seçim yerine yeni Antigravity yolunu kullan.
+
+Google CLI kişisel oturumla çalışır. Komut bazında ek krediler kapalıdır. CLI doğrulanamazsa veya kota bilgisi alınamazsa bu akış durur. [Google kota ilkeleri](https://antigravity.google/docs/plans/) ve [Codex kredi koşulları](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business) geçerlidir. Bu sürüm kullanıcı hesabında otomatik ödeme ayarlarını değiştirmez.
+
+Bu bilgisayarda imzası SHA-512 özetiyle kontrol edilmiş Antigravity CLI 1.6.2 özel .state klasöründe kurulu. ZIP kullanıcı verilerini, oturumları veya Google çalıştırılabilir dosyasını içermez. Aynı bilgisayarda güncellerken .state klasörünü koru. Başka bir Windows bilgisayarda [resmî CLI](https://antigravity.google/docs/cli/install/) 1.6.2 dosyasını .state/agy.exe konumuna yerleştir ve kişisel Google hesabıyla giriş yap. Sürüm değişirse paket özeti ve kredi kontrolleri yeniden doğrulanmalıdır.
+
+[RasatNet 0.8 ölçümleri](RASATNET-08.md)
+
+**Görev ajanı → Model → DeepSeek V4.1 Flash 1214 Free · OpenCode** ile tek görev gönderebilirsin. Önizlemeyi inceleyip OpenCode Free ile çalıştır düğmesini kullan. Gönderilen içerik buluta gider. Yalnız paylaşılabilir veriler kullan. Modelin ücretsiz erişimi geçici olabilir. Fiyat doğrulanamazsa veya ücretsiz kota biterse bu yol durur. İkinci denetçi ve ücretli yedek model kapalıdır. Bu kısıt yalnız Free seçimine aittir. Hibrit seçim mevcut NVIDIA ayarlarını kullanır.
+
+MCP aracı `andromeda_deepseek_free` varsayılan olarak yalnız önizleme yapar. Açıkça izin verilen içerik için `preview=false` üretim ister. OpenCode 2.4.3 istemcisinin sistem yolunda bulunması gerekir. Ücretsiz kullanım sınırı nedeniyle ilk canlı testte yanıt alınamadı.
 
 Windows üzerinde Türkçe sohbet, Python taslağı ve test arayüzü. Masaüstündeki **Andromeda** simgesini aç. Terminal gerekmez. Arayüz Edge uygulama penceresinde, yalnızca bu bilgisayardaki `127.0.0.1:18766` üzerinde çalışır. Son pencere kapandıktan yaklaşık 30 dakika sonra boşta kalan hizmet durur.
 

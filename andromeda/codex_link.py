@@ -33,9 +33,10 @@ async def connection():
     guard=asyncio.Lock()
     async def call(tool,args):
         if tool not in ("andromeda_status","andromeda_task","andromeda_reply","andromeda_cases",
-                        "andromeda_plan","andromeda_component","andromeda_check","andromeda_batch"):
+                        "andromeda_plan","andromeda_component","andromeda_check","andromeda_batch","andromeda_deepseek_free",
+                        "andromeda_antigravity"):
             raise Blocked("MCP_TOOL")
-        async with guard,asyncio.timeout(60):
+        async with guard,asyncio.timeout(215 if tool=="andromeda_antigravity" else 60):
             result=await rpc("mcpServer/tool/call",dict(threadId=th,server="andromeda",tool=tool,arguments=args))
             if result.get("isError"):
                 raise Blocked("MCP_TOOL_FAILED")
@@ -74,6 +75,12 @@ async def check():
         preview=await call("andromeda_batch",dict(modules=[
             dict(name="measure",entry="size",args=["x"],api="size(x) -> int",contract="size(x) -> int. Count elements.")]))
         if preview.get("batches")!=[["measure"]]:
+            raise Blocked("MCP_PREVIEW")
+        free=await call("andromeda_deepseek_free",dict(text="Kısa bir rapor hazırla",preview=True))
+        if free.get("model")!="opencode/deepseek-v4.1-flash-free" or not free.get("preview"):
+            raise Blocked("MCP_PREVIEW")
+        team=await call("andromeda_antigravity",dict(text="Önizleme",preview=True))
+        if not team.get("preview") or team.get("overages") is not False:
             raise Blocked("MCP_PREVIEW")
         check=await call("andromeda_check",dict(source="def f(x): return x / 2",entry="f",args=["x"],integer=True))
         if batch.get("handoff")!=["main"] or "FLOAT" not in check.get("issues",[]):

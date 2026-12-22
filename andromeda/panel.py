@@ -210,6 +210,13 @@ class Panel:
             return {"plan":plan,"digest":agent.fingerprint(plan)}
         if op=="codex":
             return delegation.dashboard(self.root,data)
+        if op=="duo-quota":
+            from . import duo
+            try:
+                google,codex=await asyncio.gather(duo.availability(),duo.codex_quota())
+                return dict(google=google,codex=codex,model=duo.MODEL)
+            except (OSError,TimeoutError,ValueError):
+                raise Blocked("DUO_CHECK") from None
         if op=="mcp-check":
             from .codex_link import check
             try:
@@ -263,7 +270,9 @@ class Panel:
                 if plan["critic"] and not cloud.catalog()[plan["critic"]]["configured"]:
                     raise Blocked("NVIDIA_KEY")
                 data={"profile":name,"plan":plan,"confirm":data.get("confirm")}
-            if not isinstance(name,str) or name not in ("local","code",*cloud.CLOUD):
+            if name in ("deepfree","agy") and (kind!="work" or data.get("confirm")!=name):
+                raise Blocked("CONSENT_REQUIRED")
+            if not isinstance(name,str) or name not in ("local","code","deepfree","agy",*cloud.CLOUD):
                 raise Blocked("UNKNOWN_PROFILE")
             if name in cloud.CLOUD:
                 if kind not in {"ask","code","work"} or data.get("confirm") != name:

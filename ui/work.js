@@ -1,6 +1,6 @@
 'use strict';
 titles.work='Görev ajanı';
-const wModels={auto:'Hibrit seçim',local:'Qwen 4B · yerel',super:'Nemotron Super VL',ultra:'Nemotron Ultra',lightning:'Nemotron Lightning'};
+const wModels={auto:'Hibrit seçim',local:'Qwen 4B · yerel',agy:'Antigravity · Gemini Neon',deepfree:'DeepSeek V4.1 Flash 1214 Free · OpenCode',super:'Nemotron Super VL',ultra:'Nemotron Ultra',lightning:'Nemotron Lightning'};
 const wTools={auto:'Göreve göre seç',plan:'Görev planı',study:'Çalışma kartları',csv:'CSV analizi',review:'Kod inceleme',python:'Python aracı',tests:'Test taslağı',report:'Rapor ve özet'};
 Object.assign(errors,{LOCAL_LENGTH:'Yerel yanıt uzunluk sınırına ulaştı.',LOCAL_SCOPE:'Yerel görevler için rapor ve özet türünde en fazla 2.000 karakter kullan.',LOCAL_REVIEW:'Yerel işlem için ikinci model denetimini kapat. Girdi buluta gönderilmedi.',CODEX_REQUIRED:'Bu iş Codex’e ayrıldı.'});
 const wSamples={
@@ -34,7 +34,7 @@ function wResult(data){
  v.replaceChildren(button('Görev ajanı',workPage,'back','back'),el('h2','',data.title),
   el('p','desc',[wModels[data.model],stamp(data.at),data.tokens!=null?fmt(data.tokens)+' token':'Token toplamı bildirilmedi'].join(' · ')));
  if(data.validation)v.append(el('p','desc',data.validation.passed+'/10 doğrulandı · '+data.validation.requests+' istek · '+data.validation.local_fixes+' yerel düzeltme · '+data.validation.repaired+' model düzeltmesi'+(data.issue?' · Eksik satırlar '+Object.keys(data.validation.failed).join(', '):'')));
- else if(data.issue)v.append(el('p','desc','Yerel istatistikler kaydedildi. NVIDIA yorumu alınamadı. '+explain(data.issue)));
+ else if(data.issue)v.append(el('p','desc','Yerel istatistikler kaydedildi. Model yorumu alınamadı. '+explain(data.issue)));
  else if(data.critic)v.append(el('p','badge '+(data.audit==='done'?'good':'wait'),data.audit==='done'?wModels[data.critic]+' denetimi tamamlandı':'Ana çıktı kaydedildi. Denetim tamamlanamadı. '+explain(data.audit)));
  if(data.files['arac.py'])v.append(el('p','desc','Python sözdizimi kontrol edildi. Kod çalıştırılmadı.'));
  for(const [name,text] of Object.entries(data.files)){
@@ -105,8 +105,20 @@ async function codexPage(){
  },'reload','subtle');
  probe.id='probeCodex';
  controls.append(state,probe,toggle);
- card.append(controls,el('p','','Kısa metinler yerel Qwen’e, özetler Lightning’e, bağımsız taslaklar Super’a gider. Kritik, çok küçük veya başarısız işler Codex’te kalır. Duraklatmak süren işi kesmez.'),
-   codebox('Codex’e yaz','Kritik kararları sen ver. Paylaşılabilir rutin Python işlevlerini Andromeda ile gruplandır. Bağımlılıkları sınadıktan sonra kalan işleri tek seferde tamamla.'));
+ const quotas=el('div','list');
+ const inspect=button('Kotaları kontrol et',async()=>{
+   inspect.disabled=true;quotas.textContent='Plan bilgileri alınıyor…';
+   try{
+     const r=await api('duo-quota');
+     const meter=(name,x)=>row('cube',name,'5 saatlik kotada %'+x.window+' kaldı','Haftalık %'+x.weekly);
+     quotas.replaceChildren(meter('Codex',r.codex),meter('Gemini',r.google));
+   }catch(e){quotas.textContent=explain(e)}
+   finally{inspect.disabled=false}
+ },'reload','subtle');
+ inspect.id='duoQuota';quotas.id='duoStatus';
+ card.append(controls,el('h3','wTitle','Codex + Antigravity'),
+   el('p','','Codex tek bir görevle Gemini Neon’dan taslak alır. Google ek kredileri kapalıdır. Kota doğrulanamazsa görev durur. Bu bağlantı NVIDIA kullanmaz.'),
+   inspect,quotas,codebox('Codex’e yaz','Paylaşılabilir modülleri andromeda_antigravity ile tek istekte hazırla. Çıktıları yerel testlerle doğrula ve entegrasyonu sen tamamla. Başka sağlayıcı kullanma.'));
  const stats=el('div','wGrid');
  const breakdown=el('div','list'),quality=el('div','list');
  quality.id='moduleQuality';
@@ -196,6 +208,14 @@ async function workPage(){
  };
  const tools=el('div','editBar'),label=el('label','wCheck'),check=el('input');check.type='checkbox';check.checked=wState.check;check.onchange=()=>wState.check=check.checked;
  label.append(check,document.createTextNode('İkinci modele denetlet (+1 istek)'));
+ const freeNote=el('small','','OpenCode Free · İçerik OpenCode’a gider. Ücretsiz erişim geçicidir. Kota dolarsa işlem durur. Özel veri ekleme.');
+ const syncFree=()=>{
+   const free=['deepfree','agy'].includes(wState.model);
+   freeNote.textContent=wState.model==='agy'?'Antigravity · Yalnız Google plan kotası kullanılır. Ek krediler ve ikinci model kapalı. Özel veri ekleme.':'OpenCode Free · İçerik OpenCode’a gider. Kota dolarsa işlem durur. Özel veri ekleme.';
+   if(free)check.checked=wState.check=false;
+   check.disabled=free;freeNote.hidden=!free;
+ };
+ row1.querySelector('#w-model').addEventListener('change',syncFree);syncFree();
  tools.append(button('Dosya ekle',()=>picker.click(),'folder','subtle'),label);
  const tail=el('div','editBar'),preview=button('Planı göster',async()=>{
   if(!goal.value.trim()){goal.focus();return toast('Önce bir hedef yaz.')}
@@ -220,7 +240,7 @@ async function workPage(){
  preview.className='subtle';
  tail.append(preview,auto);
  card.append(el('small','','Hibrit seçimde kısa metin düzeltmeleri yerelde kalır. Diğer rutin görevler ve ekleri NVIDIA’ya gidebilir. CSV için yalnızca başlıklar ve istatistikler gider. Özel veri ekleme. Planı göster seçeneği dışarı veri göndermez.'));
- card.append(row1,goal,samples,source,picker,tools,tail);v.append(card);
+ card.append(row1,freeNote,goal,samples,source,picker,tools,tail);v.append(card);
  const last=el('div','list');v.append(last);v.scrollTop=0;
  try{
   const {list}=await api('artifacts');
@@ -245,14 +265,14 @@ function wHandoff(body,reason){
 }
 function wPlan(body,{plan,digest},start=false){
  if(plan.owner==='codex')return wHandoff(body,plan.reason);
- const local=plan.model==='local',sendLabel=local?'Yerelde çalıştır':'NVIDIA’ya gönder · '+(plan.critic?2:1)+' istek';
+ const local=plan.model==='local',agy=plan.model==='agy',free=agy||plan.model==='deepfree',sendLabel=local?'Yerelde çalıştır':agy?'Antigravity ile çalıştır':free?'OpenCode Free ile çalıştır':'NVIDIA’ya gönder · '+(plan.critic?2:1)+' istek';
  const v=$('#view');
- heading(plan.title,plan.reason+(local?' İçerik bilgisayarında kalır.':' İçerik NVIDIA’ya gönderilir.'));
+ heading(plan.title,plan.reason+(local?' İçerik bilgisayarında kalır.':agy?' İçerik Google Antigravity’ye gider. Ek kredi kullanımı kapalı.':free?' İçerik OpenCode’a gider. Ücretsiz erişim yoksa işlem durur.':' İçerik NVIDIA’ya gönderilir.'));
  const list=el('div','list');
- list.append(row('cube',wModels[plan.model],plan.tool==='csv'?'Yerel hesaplama ve model yorumu':'Tek model çağrısı',fmt(plan.limit)+' token'));
+ list.append(row('cube',wModels[plan.model],free?'Ücretli modele geçiş kapalı':plan.tool==='csv'?'Yerel hesaplama ve model yorumu':'Tek model çağrısı',agy?'Plan kotası':free?'Free':fmt(plan.limit)+' token'));
  list.append(row('folder','Yerel doğrulama ve kayıt',plan.tool==='csv'?'Ham CSV dosyası bilgisayarında kalır. Sütun adları ve özet değerleri gönderilir.':'Çıktı .state/artifacts klasörüne kaydedilir. Kod çalıştırılmaz.',plan.filename));
  if(plan.critic)list.append(row('shield',wModels[plan.critic],'İlk yanıtı ve aynı girdiyi inceler.','1.000 token'));
- v.append(list,codebox(local?'Görev ve veri · Yerel':'Görev ve veri · NVIDIA',plan.text+(plan.source?'\n\n'+plan.source:'')));
+ v.append(list,codebox(local?'Görev ve veri · Yerel':agy?'Görev ve veri · Antigravity':free?'Görev ve veri · OpenCode Free':'Görev ve veri · NVIDIA',plan.text+(plan.source?'\n\n'+plan.source:'')));
  const bar=el('div','editBar'),back=button('Düzenle',workPage,'back','subtle');
  const cancel=button('Durdur',async()=>{if(active)await api('cancel',{ticket:active}).catch(e=>toast(explain(e)))},'stop','subtle');cancel.hidden=true;
  const sendBtn=button(sendLabel,async()=>{
@@ -263,12 +283,15 @@ function wPlan(body,{plan,digest},start=false){
       d=>sendBtn.textContent=(d.stage||'Başlatılıyor')+' · '+Math.floor(d.seconds)+' sn');
    if(r.artifact)wResult(r.artifact);
    else if(r.status==='CANCELLED')toast('Görev iptal edildi.');
+   else if(free)list.append(el('p','desc',explain(r.reason||'FREE_CLIENT')+' Başka modele geçilmedi.'));
    else wHandoff(body,explain(r.reason||r.status))
   }catch(e){toast(explain(e))}
   finally{busy(false);loading=false;active=null;back.hidden=false;cancel.hidden=true;sendBtn.disabled=false;sendBtn.textContent=sendLabel;refresh(false)}
  },'up','primary');
  bar.append(back,cancel,sendBtn);v.append(bar);v.scrollTop=0
- if(start)sendBtn.click()
+ if(start&&!free)sendBtn.click()
 }
+Object.assign(errors,{FREE_LIMIT:'OpenCode ücretsiz kullanım sınırına ulaşıldı.',FREE_PRICE:'Ücretsiz model ve fiyat doğrulanamadı.',FREE_CLIENT:'OpenCode Free yanıt vermedi veya kullanılamıyor.',FREE_REVIEW:'Ücretsiz modda ikinci model kapalı.'});
 errors.NVIDIA_503='Seçilen NVIDIA modeli geçici olarak kullanılamıyor. Otomatik seçimle tekrar deneyebilirsin.';
+Object.assign(errors,{AGY_INSTALL:'Antigravity CLI 1.6.2 kurulumu doğrulanamadı.',AGY_QUOTA:'Google plan kotası düşük veya doğrulanamadı.',AGY_FAILED:'Antigravity yanıt vermedi. CLI oturumunu kontrol et.',DUO_CHECK:'Plan bilgileri alınamadı.',CODEX_BUDGET:'Codex için kalan kota veya ek kredi kontrolü geçilemedi.'});
 if(location.hash==='#work')go('work');

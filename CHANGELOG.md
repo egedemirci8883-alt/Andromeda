@@ -2,6 +2,11 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.8.0 · Codex ve Google Antigravity
+
+* MCP ile tek görev devri, Google ek kredi engeli, model önizlemesi ve iki sağlayıcının kalan plan kotaları eklendi.
+* Kullanıcı moduna Antigravity seçeneği eklendi. 100 uygulama testi ve [1.300 RasatNet kontrolü](RASATNET-08.md) geçti.
+
 ## 0.7.0 · Gruplu üretim ve aşamalı doğrulama
 
 * En fazla üç işlevi birlikte üreten, sonuçları ayrı modüllere bölen isteğe bağlı MCP aracı eklendi.
