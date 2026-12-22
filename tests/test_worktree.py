@@ -413,3 +413,11 @@ class WorktreeTests(TestCase):
         ch("move", task=1, state="done", proof="Test geçti")
         ch("task", owner="Gemini", title="T3", criteria="Takip", files=["alpha.py"])
         self.assertEqual(p["worktree"]["claims"]["Gemini"], ["alpha.py"])
+
+    def test_windows_subprocess_hides_console_window(self):
+        from andromeda.worktree import _hidden_subprocess_kwargs
+
+        kw = _hidden_subprocess_kwargs()
+        if os.name == "nt":
+            self.assertEqual(kw["creationflags"], subprocess.CREATE_NO_WINDOW)
+            self.assertIn("startupinfo", kw)

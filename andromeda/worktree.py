@@ -82,6 +82,19 @@ def _is_within(child: str | Path, parent: str | Path) -> bool:
         return False
 
 
+def _hidden_subprocess_kwargs() -> dict:
+    kw: dict = {}
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if flags:
+        kw["creationflags"] = flags
+    if os.name == "nt":
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0
+        kw["startupinfo"] = si
+    return kw
+
+
 def _git(cwd: str | Path, *args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
     cmd = ["git", "-c", "core.quotepath=false", *args]
     try:
@@ -95,6 +108,7 @@ def _git(cwd: str | Path, *args: str, timeout: int = 30) -> subprocess.Completed
             errors="replace",
             timeout=timeout,
             shell=False,
+            **_hidden_subprocess_kwargs(),
         )
     except FileNotFoundError:
         raise Blocked("GIT_NOT_FOUND") from None
@@ -562,6 +576,7 @@ def integrate_branch(
             errors="replace",
             timeout=timeout,
             shell=False,
+            **_hidden_subprocess_kwargs(),
         )
         rc = test_run.returncode
         combined = ((test_run.stdout or "") + "\n" + (test_run.stderr or "")).strip()
