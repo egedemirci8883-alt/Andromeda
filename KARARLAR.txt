@@ -359,3 +359,31 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     panel.py duo-quota tek sağlayıcı hatasında diğer sağlayıcının kotasını
     koruyacak biçimde güncellendi. Canlı sorgu doğrulandı (Gemini %76/%94,
     Codex %10/%70). 139 test (test_duo 9/9) geçti.
+
+35  Andromeda 1.0.0 ve KervanGrid canlı ölçümü · 22 Aralık 2026
+    Kullanıcı kararıyla 1.0.0 sürümünde eski modeller ve 0.1-0.7 artıkları
+    (Ollama/Qwen, NVIDIA, Cline, OpenCode Free, eski sohbet arayüzü) kaldırıldı;
+    eski sürümler outputs/Andromeda (0.8) ve GitHub v0.9.5 etiketinde korunuyor.
+    1.0.0 yalnız Codex + Gemini eş düzey mühendislik çekirdeğini taşır:
+    version.py (tek sürüm kaynağı), core.py, bridge.py, duo.py (salt okunur
+    0-100% kota gösterimi + çalıştırmada katı kota/kredi engeli), wire.py,
+    worktree.py, sessions.py, leadership.py, review.py, orchestrator.py (gerçek
+    paralel worktree + çapraz inceleme + test kapılı entegrasyon), studio.py
+    (arşivleme, görev düzenleme, canlı kota->liderlik bağlantısı, ölçüm özeti),
+    panel.py, app.py (güncel doctor) ve andromeda_mcp.py. 50 yerel 1.0 testi ve
+    node --check ui/studio.js geçti.
+    KervanGrid (24 modül, 1.716 gizli kontrol: 1.316 birim + 400 stres) canlı
+    karşılaştırması yapıldı (ek ücret $0):
+    - Yalnız Codex: 1.714/1.716, 239,14 sn, 28.866 Codex tokenı (net 21.314),
+      Codex 5s/haftalık kota -3/-1 puan.
+    - Yalnız Gemini: 1.714/1.716, 165,48 sn, 53.833 Gemini tokenı,
+      Gemini 5s/haftalık kota -1/0 puan.
+    - Andromeda 1.0 Paralel (Gemini 16 || Codex 8): 1.714/1.716, 136,95 sn
+      (paralel 133,06 sn + worktree/inceleme/test 3,88 sn), 18.806 Codex tokenı
+      (net 11.254) + 41.797 Gemini tokenı = 60.603 toplam token; Codex kota
+      -1/0 puan, Gemini -2/-2 puan.
+    Yalnız Codex'e göre süre %42,73 kısaldı, Codex toplam tokenı %34,85, net
+    Codex tokenı %47,20, Codex çıktı tokenı %56,89 azaldı; birleşik ham token
+    %109,9 arttı. Ayrıntılar KERVANGRID-10.md içinde. Küçük işlerde tek ajan,
+    büyük çok modüllü ve bölünebilir işlerde (özellikle hız veya Codex kotası
+    öncelikliyse) Andromeda 1.0 paralel akışı kullanılacak.

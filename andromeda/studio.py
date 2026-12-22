@@ -1,8 +1,9 @@
-"""Local project ledger. No model, shell or external calls."""
+"""Local project ledger for Andromeda 1.0. No model, shell, or external calls."""
 from contextlib import closing
 import json
 import sqlite3
 import time
+
 from .core import Blocked
 from .leadership import (
     DOMAIN_LABELS,
@@ -14,284 +15,443 @@ from .leadership import (
 )
 from .worktree import branch_name, ensure_safe_path, validate_ownership
 
-STATES={"todo":["doing"],"doing":["review","todo"],"review":["done","doing"],"done":[]}
-def ensure(ok,code="BAD_INPUT"):
-    if not ok: raise Blocked(code)
+STATES = {"todo": ["doing"], "doing": ["review", "todo"], "review": ["done", "doing"], "done": []}
+
+
+def ensure(ok, code="BAD_INPUT"):
+    if not ok:
+        raise Blocked(code)
+
+
+def value(data, key, limit, required=True):
+    v = data.get(key, "")
+    ensure(isinstance(v, str) and len(v) <= limit and "\0" not in v and (not required or v.strip()))
+    return v.strip()
+
 
 def normalize_files(raw):
     if raw is None:
         return []
-    ensure(isinstance(raw,list) and len(raw)<=40)
-    out,seen=[],set()
+    ensure(isinstance(raw, list) and len(raw) <= 40)
+    out, seen = [], set()
     for item in raw:
-        norm=ensure_safe_path(item)
-        key=norm.casefold()
+        norm = ensure_safe_path(item)
+        key = norm.casefold()
         if key not in seen:
             seen.add(key)
             out.append(norm)
     return out
 
+
 def check_ownership(tasks):
-    claims={"Codex":[],"Gemini":[]}
+    claims = {"Codex": [], "Gemini": []}
     for t in tasks:
-        if t["state"]!="done":
-            claims[t["owner"]].extend(t.get("files",[]))
+        if t["state"] != "done":
+            claims[t["owner"]].extend(t.get("files", []))
     return validate_ownership(claims)
 
-def value(data,key,limit,required=True):
-    v=data.get(key,"")
-    ensure(isinstance(v,str) and len(v)<=limit and "\0" not in v and (not required or v.strip()))
-    return v.strip()
 
-def transact(root,data):
-    ensure(isinstance(data,dict))
-    root.mkdir(parents=True,exist_ok=True)
-    with closing(sqlite3.connect(root/"studio.db",timeout=4)) as db,db:
+def _clean_quotas(raw):
+    if not isinstance(raw, dict):
+        return None
+    out = {}
+    for agent in ("Codex", "Gemini"):
+        q = raw.get(agent)
+        if isinstance(q, dict):
+            item = {}
+            for k in ("window", "weekly"):
+                v = q.get(k)
+                if type(v) in (int, float) and not isinstance(v, bool) and 0 <= v <= 100:
+                    item[k] = v
+            if item:
+                out[agent] = item
+    return out or None
+
+
+def transact(root, data):
+    ensure(isinstance(data, dict))
+    root.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(root / "studio.db", timeout=4)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY, rev INTEGER, body TEXT)")
         db.execute("BEGIN IMMEDIATE")
-        op=data.get("op","read")
-        pid=data.get("id")
+        op = data.get("op", "read")
+        pid = data.get("id")
         ensure(pid is None or type(pid) is int)
-        if op=="create":
-            p=dict(name=value(data,"name",75),goal=value(data,"goal",3500),tasks=[],notes=[],events=[])
-            pid=db.execute("INSERT INTO projects(rev,body) VALUES(0,'{}')").lastrowid
-            rev=0
-            msg="Proje oluşturuldu"
+        quotas = _clean_quotas(data.get("quotas"))
+
+        if op == "create":
+            p = dict(
+                name=value(data, "name", 75),
+                goal=value(data, "goal", 3500),
+                archived=False,
+                tasks=[],
+                notes=[],
+                events=[],
+            )
+            pid = db.execute("INSERT INTO projects(rev,body) VALUES(0,'{}')").lastrowid
+            rev = 0
+            msg = "Proje oluşturuldu"
         else:
-            if pid is None and op=="read":
-                pid=db.execute("SELECT max(id) FROM projects").fetchone()[0]
-                if pid is None:return dict(projects=[],project=None)
-            row=db.execute("SELECT rev,body FROM projects WHERE id=?",(pid,)).fetchone()
-            ensure(row,"NOT_FOUND")
-            rev,body=row
-            p=json.loads(body)
-            if op!="read":ensure(data.get("rev")==rev,"STALE")
-        tasks=p["tasks"]
-        mailbox=p.setdefault("messages",[])
-        sessions=p.setdefault("sessions",[])
-        benchmarks=p.setdefault("benchmarks",[])
-        outcomes=p.setdefault("outcomes",[])
-        reviews=p.setdefault("reviews",[])
+            if pid is None and op == "read":
+                row_id = db.execute(
+                    "SELECT id FROM projects WHERE coalesce(json_extract(body,'$.archived'),0)=0 ORDER BY id DESC LIMIT 1"
+                ).fetchone()
+                if row_id is None:
+                    row_id = db.execute("SELECT max(id) FROM projects").fetchone()
+                pid = row_id[0] if row_id else None
+                if pid is None:
+                    return dict(projects=[], project=None)
+            row = db.execute("SELECT rev,body FROM projects WHERE id=?", (pid,)).fetchone()
+            ensure(row, "NOT_FOUND")
+            rev, body = row
+            p = json.loads(body)
+            if op != "read":
+                ensure(data.get("rev") == rev, "STALE")
+
+        p.setdefault("archived", False)
+        tasks = p["tasks"]
+        mailbox = p.setdefault("messages", [])
+        sessions = p.setdefault("sessions", [])
+        benchmarks = p.setdefault("benchmarks", [])
+        outcomes = p.setdefault("outcomes", [])
+        reviews = p.setdefault("reviews", [])
+
         def task(n):
-            ensure(type(n) is int and 1<=n<=len(tasks))
-            return tasks[n-1]
+            ensure(type(n) is int and 1 <= n <= len(tasks))
+            return tasks[n - 1]
+
         def ready(t):
-            return all(task(d)["state"]=="done" for d in t["deps"])
-        if op=="task":
-            domain=validate_domain(data.get("domain","general"))
-            owner=data.get("owner")
-            if owner in (None,"auto"):
-                pick=select_leader(
-                    domain,outcomes=outcomes,benchmarks=benchmarks,
+            return all(task(d)["state"] == "done" for d in t["deps"])
+
+        if op == "task":
+            domain = validate_domain(data.get("domain", "general"))
+            owner = data.get("owner")
+            if owner in (None, "auto"):
+                pick = select_leader(
+                    domain,
+                    outcomes=outcomes,
+                    benchmarks=benchmarks,
+                    quotas=quotas,
                     recent_leaders=[t["owner"] for t in tasks[-6:]],
-                    busy_agents={s["owner"] for s in sessions if s["state"]=="active"},
+                    busy_agents={s["owner"] for s in sessions if s["state"] == "active"},
                 )
-                owner=pick["leader"] or "Codex"
-            deps=data.get("deps",[])
-            weight=data.get("weight",1)
-            files=normalize_files(data.get("files",[]))
-            ensure(owner in ("Codex","Gemini") and type(weight) is int and 1<=weight<=10)
-            ensure(isinstance(deps,list) and len(deps)<=30 and len(tasks)<500)
-            for d in deps:task(d)
-            ensure(len(set(deps))==len(deps))
-            tasks.append(dict(id=len(tasks)+1,title=value(data,"title",170),owner=owner,domain=domain,
-                criteria=value(data,"criteria",800),weight=weight,deps=deps,files=files,state="todo",proof="",rework=0,approved_by=""))
+                owner = pick["leader"] or "Codex"
+            deps = data.get("deps", [])
+            weight = data.get("weight", 1)
+            files = normalize_files(data.get("files", []))
+            ensure(owner in ("Codex", "Gemini") and type(weight) is int and 1 <= weight <= 10)
+            ensure(isinstance(deps, list) and len(deps) <= 30 and len(tasks) < 500)
+            for d in deps:
+                task(d)
+            ensure(len(set(deps)) == len(deps))
+            tasks.append(
+                dict(
+                    id=len(tasks) + 1,
+                    title=value(data, "title", 170),
+                    owner=owner,
+                    domain=domain,
+                    criteria=value(data, "criteria", 800),
+                    weight=weight,
+                    deps=deps,
+                    files=files,
+                    state="todo",
+                    proof="",
+                    rework=0,
+                    approved_by="",
+                )
+            )
             check_ownership(tasks)
-            msg=f"T{len(tasks)} · {owner} ({DOMAIN_LABELS[domain]}) görevi eklendi"
-        elif op=="move":
-            t=task(data.get("task"))
-            state=data.get("state")
+            msg = f"T{len(tasks)} · {owner} ({DOMAIN_LABELS[domain]}) görevi eklendi"
+
+        elif op == "edit_task":
+            t = task(data.get("task"))
+            ensure(t["state"] == "todo")
+            if "title" in data:
+                t["title"] = value(data, "title", 170)
+            if "criteria" in data:
+                t["criteria"] = value(data, "criteria", 800)
+            if "domain" in data:
+                t["domain"] = validate_domain(data.get("domain"))
+            if "weight" in data:
+                w = data.get("weight")
+                ensure(type(w) is int and 1 <= w <= 10)
+                t["weight"] = w
+            msg = f"T{t['id']} · Görev güncellendi"
+
+        elif op == "archive":
+            flag = data.get("archived")
+            ensure(type(flag) is bool)
+            p["archived"] = flag
+            msg = "Proje arşivlendi" if flag else "Proje arşivden çıkarıldı"
+
+        elif op == "move":
+            t = task(data.get("task"))
+            state = data.get("state")
             ensure(state in STATES[t["state"]])
-            ensure(ready(t),"DEPENDENCY")
-            if state=="doing":
-                ensure(not any(x["owner"]==t["owner"] and x["state"]=="doing" for x in tasks),"BUSY")
-            if state=="done":
+            ensure(ready(t), "DEPENDENCY")
+            if state == "doing":
+                ensure(not any(x["owner"] == t["owner"] and x["state"] == "doing" for x in tasks), "BUSY")
+            if state == "done":
                 if data.get("require_review") is True:
-                    ensure(bool(t.get("approved_by")),"REVIEW_REQUIRED")
-                t["proof"]=value(data,"proof",500)
-            prev_state=t["state"]
-            if prev_state=="review" and state=="doing":
-                t["rework"]=t.get("rework",0)+1
-                t["approved_by"]=""
-            t["state"]=state
-            if prev_state=="doing" and state in ("review","todo"):
+                    ensure(bool(t.get("approved_by")), "REVIEW_REQUIRED")
+                t["proof"] = value(data, "proof", 500)
+            prev_state = t["state"]
+            if prev_state == "review" and state == "doing":
+                t["rework"] = t.get("rework", 0) + 1
+                t["approved_by"] = ""
+            t["state"] = state
+            if prev_state == "doing" and state in ("review", "todo"):
                 for s in sessions:
-                    if s["task"]==t["id"] and s["state"]=="active":
-                        s["state"]="review" if state=="review" else "paused"
-                        s["ended_at"]=int(time.time())
-            if state=="done" and len(outcomes)<1000:
-                entry=validate_outcome(dict(
-                    domain=t.get("domain","general"),
-                    agent=t["owner"],
-                    passed=True,
-                    first_try_ok=(t.get("rework",0)==0),
-                    duration_s=data.get("duration_s"),
-                    task=t["id"],
-                ))
-                outcomes.append({**entry,"id":len(outcomes)+1,"at":int(time.time())})
-            msg=f"T{t['id']} · {t['owner']} · "+dict(todo="Sıraya alındı",doing="Üzerinde çalışılıyor",
-                review="İncelemeye alındı",done="Doğrulama kaydedildi")[state]
-        elif op=="note":
-            kind=data.get("kind")
-            ensure(kind in ("Karar","Not","Sözleşme"))
-            ident="M"+str(len(p["notes"])+1)
-            p["notes"].append(dict(ref=ident,kind=kind,text=value(data,"text",1800),at=int(time.time())))
-            msg=f"{ident} · {kind} eklendi"
-        elif op=="message":
-            from .wire import encode,decode
-            sender=data.get("sender")
-            ensure(sender in ("Codex","Gemini"))
+                    if s["task"] == t["id"] and s["state"] == "active":
+                        s["state"] = "review" if state == "review" else "paused"
+                        s["ended_at"] = int(time.time())
+            if state == "done" and len(outcomes) < 1000:
+                entry = validate_outcome(
+                    dict(
+                        domain=t.get("domain", "general"),
+                        agent=t["owner"],
+                        passed=True,
+                        first_try_ok=(t.get("rework", 0) == 0),
+                        duration_s=data.get("duration_s"),
+                        task=t["id"],
+                    )
+                )
+                outcomes.append({**entry, "id": len(outcomes) + 1, "at": int(time.time())})
+            msg = f"T{t['id']} · {t['owner']} · " + dict(
+                todo="Sıraya alındı",
+                doing="Üzerinde çalışılıyor",
+                review="İncelemeye alındı",
+                done="Doğrulama kaydedildi",
+            )[state]
+
+        elif op == "note":
+            kind = data.get("kind")
+            ensure(kind in ("Karar", "Not", "Sözleşme"))
+            ident = "M" + str(len(p["notes"]) + 1)
+            p["notes"].append(dict(ref=ident, kind=kind, text=value(data, "text", 1800), at=int(time.time())))
+            msg = f"{ident} · {kind} eklendi"
+
+        elif op == "message":
+            from .wire import decode, encode
+
+            sender = data.get("sender")
+            ensure(sender in ("Codex", "Gemini"))
             try:
-                line=data.get("line")
+                line = data.get("line")
                 if line is None:
-                    line=encode(data.get("task"),data.get("code"),data.get("refs",[]),data.get("body",""))
-                packet=decode(line)
+                    line = encode(data.get("task"), data.get("code"), data.get("refs", []), data.get("body", ""))
+                packet = decode(line)
             except ValueError:
                 raise Blocked("WIRE_INVALID") from None
-            t=task(packet["task"])
-            ensure(set(packet["refs"])<={n["ref"] for n in p["notes"]},"WIRE_REF")
-            ensure(not any(m["sender"]==sender and m["line"]==line and not m["read"] for m in mailbox),"WIRE_DUP")
-            recipient="Codex" if sender=="Gemini" else "Gemini"
-            mailbox.append(dict(id=len(mailbox)+1,at=int(time.time()),sender=sender,recipient=recipient,
-                                line=line,read=False,**packet))
-            msg=f"{sender} → {recipient} · T{t['id']} · {packet['op']}"
-        elif op=="ack":
-            mid=data.get("message")
-            ensure(type(mid) is int and 1<=mid<=len(mailbox))
-            m=mailbox[mid-1]
+            t = task(packet["task"])
+            ensure(set(packet["refs"]) <= {n["ref"] for n in p["notes"]}, "WIRE_REF")
+            ensure(not any(m["sender"] == sender and m["line"] == line and not m["read"] for m in mailbox), "WIRE_DUP")
+            recipient = "Codex" if sender == "Gemini" else "Gemini"
+            mailbox.append(
+                dict(
+                    id=len(mailbox) + 1,
+                    at=int(time.time()),
+                    sender=sender,
+                    recipient=recipient,
+                    line=line,
+                    read=False,
+                    **packet,
+                )
+            )
+            msg = f"{sender} → {recipient} · T{t['id']} · {packet['op']}"
+
+        elif op == "ack":
+            mid = data.get("message")
+            ensure(type(mid) is int and 1 <= mid <= len(mailbox))
+            m = mailbox[mid - 1]
             ensure(not m["read"])
-            m["read"]=True
-            msg=f"T{m['task']} · Mesaj okundu olarak işaretlendi"
-        elif op=="assign":
-            t=task(data.get("task"))
-            ensure(t["state"]=="todo")
-            t["owner"]="Gemini" if t["owner"]=="Codex" else "Codex"
+            m["read"] = True
+            msg = f"T{m['task']} · Mesaj okundu olarak işaretlendi"
+
+        elif op == "assign":
+            t = task(data.get("task"))
+            ensure(t["state"] == "todo")
+            t["owner"] = "Gemini" if t["owner"] == "Codex" else "Codex"
             check_ownership(tasks)
-            msg=f"T{t['id']} · {t['owner']} sorumluluğuna geçti"
-        elif op=="files":
-            t=task(data.get("task"))
-            ensure(t["state"]!="done")
-            t["files"]=normalize_files(data.get("files",[]))
+            msg = f"T{t['id']} · {t['owner']} sorumluluğuna geçti"
+
+        elif op == "files":
+            t = task(data.get("task"))
+            ensure(t["state"] != "done")
+            t["files"] = normalize_files(data.get("files", []))
             check_ownership(tasks)
             for s in sessions:
-                if s["task"]==t["id"] and s["state"]=="active":
-                    s["files"]=list(t["files"])
-            msg=f"T{t['id']} · Dosya sahipliği güncellendi ({len(t['files'])})"
-        elif op=="session_start":
-            t=task(data.get("task"))
-            ensure(t["state"] in ("todo","doing"))
-            ensure(ready(t),"DEPENDENCY")
-            ensure(not any(s["owner"]==t["owner"] and s["state"]=="active" for s in sessions),"BUSY")
-            if t["state"]=="todo":
-                ensure(not any(x["owner"]==t["owner"] and x["state"]=="doing" for x in tasks),"BUSY")
-                t["state"]="doing"
+                if s["task"] == t["id"] and s["state"] == "active":
+                    s["files"] = list(t["files"])
+            msg = f"T{t['id']} · Dosya sahipliği güncellendi ({len(t['files'])})"
+
+        elif op == "session_start":
+            t = task(data.get("task"))
+            ensure(t["state"] in ("todo", "doing"))
+            ensure(ready(t), "DEPENDENCY")
+            ensure(not any(s["owner"] == t["owner"] and s["state"] == "active" for s in sessions), "BUSY")
+            if t["state"] == "todo":
+                ensure(not any(x["owner"] == t["owner"] and x["state"] == "doing" for x in tasks), "BUSY")
+                t["state"] = "doing"
             check_ownership(tasks)
-            sid=len(sessions)+1
-            ref=f"S{sid}"
-            sessions.append(dict(
-                id=sid,ref=ref,task=t["id"],owner=t["owner"],
-                branch=branch_name(f"p{pid}",t["owner"].lower()),
-                files=list(t.get("files",[])),state="active",
-                started_at=int(time.time()),ended_at=None,note=""
-            ))
-            msg=f"{ref} · {t['owner']} paralel oturumu başladı · T{t['id']}"
-        elif op=="session_end":
-            sid=data.get("session")
-            ensure(type(sid) is int and 1<=sid<=len(sessions))
-            s=sessions[sid-1]
-            ensure(s["state"]=="active","SESSION_CLOSED")
-            outcome=data.get("outcome")
-            ensure(outcome in ("review","paused","failed"))
-            note=value(data,"note",240,required=False)
-            s["state"]=outcome
-            s["ended_at"]=int(time.time())
-            s["note"]=note
-            t=task(s["task"])
-            if t["state"]=="doing":
-                t["state"]="review" if outcome=="review" else "todo"
-            label=dict(review="incelemeye alındı",paused="duraklatıldı",failed="hata ile kapandı")[outcome]
-            msg=f"{s['ref']} · {s['owner']} oturumu {label} · T{t['id']}"
-        elif op=="benchmark":
-            entry=validate_benchmark(data)
-            ensure(len(benchmarks)<100)
-            benchmarks.append({**entry,"id":len(benchmarks)+1,"at":int(time.time())})
-            msg=f"{DOMAIN_LABELS[entry['domain']]} · Yayımlanan ölçüt eklendi ({entry['source']})"
-        elif op=="outcome":
-            entry=validate_outcome(dict(
-                domain=data.get("domain","general"),
-                agent=data.get("agent"),
-                passed=data.get("passed"),
-                first_try_ok=data.get("first_try_ok"),
-                duration_s=data.get("duration_s"),
-                task=data.get("task"),
-            ))
-            if entry["task"] is not None:task(entry["task"])
-            ensure(len(outcomes)<1000)
-            outcomes.append({**entry,"id":len(outcomes)+1,"at":int(time.time())})
-            msg=f"{DOMAIN_LABELS[entry['domain']]} · {entry['agent']} yerel sonuç kaydedildi"
-        elif op=="review":
-            t=task(data.get("task"))
-            ensure(t["state"]=="review")
-            reviewer=data.get("reviewer")
-            ensure(reviewer in ("Codex","Gemini"))
-            ensure(reviewer!=t["owner"],"SELF_REVIEW_FORBIDDEN")
-            verdict=data.get("verdict")
-            ensure(verdict in ("APPROVE","CHANGES_REQUESTED"))
-            criteria_checked=data.get("criteria_checked",False)
+            sid = len(sessions) + 1
+            ref = f"S{sid}"
+            sessions.append(
+                dict(
+                    id=sid,
+                    ref=ref,
+                    task=t["id"],
+                    owner=t["owner"],
+                    branch=branch_name(f"p{pid}", t["owner"].lower()),
+                    files=list(t.get("files", [])),
+                    state="active",
+                    started_at=int(time.time()),
+                    ended_at=None,
+                    note="",
+                )
+            )
+            msg = f"{ref} · {t['owner']} paralel oturumu başladı · T{t['id']}"
+
+        elif op == "session_end":
+            sid = data.get("session")
+            ensure(type(sid) is int and 1 <= sid <= len(sessions))
+            s = sessions[sid - 1]
+            ensure(s["state"] == "active", "SESSION_CLOSED")
+            outcome = data.get("outcome")
+            ensure(outcome in ("review", "paused", "failed"))
+            note = value(data, "note", 240, required=False)
+            s["state"] = outcome
+            s["ended_at"] = int(time.time())
+            s["note"] = note
+            t = task(s["task"])
+            if t["state"] == "doing":
+                t["state"] = "review" if outcome == "review" else "todo"
+            label = dict(review="incelemeye alındı", paused="duraklatıldı", failed="hata ile kapandı")[outcome]
+            msg = f"{s['ref']} · {s['owner']} oturumu {label} · T{t['id']}"
+
+        elif op == "benchmark":
+            entry = validate_benchmark(data)
+            ensure(len(benchmarks) < 100)
+            benchmarks.append({**entry, "id": len(benchmarks) + 1, "at": int(time.time())})
+            msg = f"{DOMAIN_LABELS[entry['domain']]} · Yayımlanan ölçüt eklendi ({entry['source']})"
+
+        elif op == "outcome":
+            entry = validate_outcome(
+                dict(
+                    domain=data.get("domain", "general"),
+                    agent=data.get("agent"),
+                    passed=data.get("passed"),
+                    first_try_ok=data.get("first_try_ok"),
+                    duration_s=data.get("duration_s"),
+                    task=data.get("task"),
+                )
+            )
+            if entry["task"] is not None:
+                task(entry["task"])
+            ensure(len(outcomes) < 1000)
+            outcomes.append({**entry, "id": len(outcomes) + 1, "at": int(time.time())})
+            msg = f"{DOMAIN_LABELS[entry['domain']]} · {entry['agent']} yerel sonuç kaydedildi"
+
+        elif op == "review":
+            t = task(data.get("task"))
+            ensure(t["state"] == "review")
+            reviewer = data.get("reviewer")
+            ensure(reviewer in ("Codex", "Gemini"))
+            ensure(reviewer != t["owner"], "SELF_REVIEW_FORBIDDEN")
+            verdict = data.get("verdict")
+            ensure(verdict in ("APPROVE", "CHANGES_REQUESTED"))
+            criteria_checked = data.get("criteria_checked", False)
             ensure(type(criteria_checked) is bool)
-            if verdict=="APPROVE":
-                ensure(criteria_checked,"CRITERIA_UNCHECKED")
-            summary=value(data,"summary",400)
-            commit=value(data,"commit",40,required=False)
-            rid=len(reviews)+1
-            ref=f"R{rid}"
-            reviews.append(dict(
-                id=rid,ref=ref,task=t["id"],author=t["owner"],reviewer=reviewer,
-                verdict=verdict,criteria_checked=criteria_checked,summary=summary,
-                commit=commit,at=int(time.time())
-            ))
-            if verdict=="APPROVE":
-                t["approved_by"]=reviewer
-                msg=f"{ref} · {reviewer} çapraz onayı · T{t['id']}"
+            if verdict == "APPROVE":
+                ensure(criteria_checked, "CRITERIA_UNCHECKED")
+            summary = value(data, "summary", 400)
+            commit = value(data, "commit", 40, required=False)
+            rid = len(reviews) + 1
+            ref = f"R{rid}"
+            reviews.append(
+                dict(
+                    id=rid,
+                    ref=ref,
+                    task=t["id"],
+                    author=t["owner"],
+                    reviewer=reviewer,
+                    verdict=verdict,
+                    criteria_checked=criteria_checked,
+                    summary=summary,
+                    commit=commit,
+                    at=int(time.time()),
+                )
+            )
+            if verdict == "APPROVE":
+                t["approved_by"] = reviewer
+                msg = f"{ref} · {reviewer} çapraz onayı · T{t['id']}"
             else:
-                t["approved_by"]=""
-                t["rework"]=t.get("rework",0)+1
-                t["state"]="doing"
-                msg=f"{ref} · {reviewer} düzeltme istedi · T{t['id']}"
-        else:ensure(op in ("create","read"))
-        if op!="read":
-            rev+=1
-            p["events"].insert(0,dict(at=int(time.time()),text=msg))
-            db.execute("UPDATE projects SET body=?,rev=? WHERE id=?",(json.dumps(p,ensure_ascii=False),rev,pid))
-        projects=[dict(id=k,name=n) for k,n in db.execute("SELECT id,json_extract(body,'$.name') FROM projects ORDER BY id DESC")]
+                t["approved_by"] = ""
+                t["rework"] = t.get("rework", 0) + 1
+                t["state"] = "doing"
+                msg = f"{ref} · {reviewer} düzeltme istedi · T{t['id']}"
+        else:
+            ensure(op in ("create", "read"))
+
+        if op != "read":
+            rev += 1
+            p["events"].insert(0, dict(at=int(time.time()), text=msg))
+            db.execute("UPDATE projects SET body=?,rev=? WHERE id=?", (json.dumps(p, ensure_ascii=False), rev, pid))
+
+        projects = [
+            dict(id=k, name=n, archived=bool(arch))
+            for k, n, arch in db.execute(
+                "SELECT id, json_extract(body,'$.name'), coalesce(json_extract(body,'$.archived'),0) "
+                "FROM projects ORDER BY id DESC"
+            )
+        ]
         for t in tasks:
-            t.setdefault("files",[])
-            t.setdefault("domain","general")
-            t.setdefault("rework",0)
-            t.setdefault("approved_by","")
-            t["blocked"]=not ready(t)
-        claims=check_ownership(tasks)
-        run_id=f"p{pid}"
-        total=sum(t["weight"] for t in tasks)
-        done=sum(t["weight"] for t in tasks if t["state"]=="done")
-        leadership=domain_board(
+            t.setdefault("files", [])
+            t.setdefault("domain", "general")
+            t.setdefault("rework", 0)
+            t.setdefault("approved_by", "")
+            t["blocked"] = not ready(t)
+
+        claims = check_ownership(tasks)
+        run_id = f"p{pid}"
+        total = sum(t["weight"] for t in tasks)
+        done = sum(t["weight"] for t in tasks if t["state"] == "done")
+        leadership = domain_board(
             outcomes=outcomes,
             benchmarks=benchmarks,
+            quotas=quotas,
             recent_leaders=[t["owner"] for t in tasks[-6:]],
-            busy_agents={s["owner"] for s in sessions if s["state"]=="active"},
+            busy_agents={s["owner"] for s in sessions if s["state"] == "active"},
+        )
+        passed_outcomes = [o for o in outcomes if o.get("passed") is True]
+        first_try_outcomes = [o for o in passed_outcomes if o.get("first_try_ok") is True]
+        metrics = dict(
+            verified_tasks=sum(1 for t in tasks if t["state"] == "done"),
+            total_tasks=len(tasks),
+            outcomes=len(outcomes),
+            first_try_rate=round(len(first_try_outcomes) / len(outcomes), 4) if outcomes else None,
+            rework_total=sum(t.get("rework", 0) for t in tasks),
+            active_sessions=sum(1 for s in sessions if s["state"] == "active"),
+            total_sessions=len(sessions),
+            reviews_approved=sum(1 for r in reviews if r["verdict"] == "APPROVE"),
+            reviews_changes=sum(1 for r in reviews if r["verdict"] == "CHANGES_REQUESTED"),
         )
         p.update(
-            id=pid,rev=rev,total=total,done=done,progress=100*done//total if total else 0,
+            id=pid,
+            rev=rev,
+            total=total,
+            done=done,
+            progress=100 * done // total if total else 0,
             worktree=dict(
                 run_id=run_id,
                 branches=dict(
-                    codex=branch_name(run_id,"codex"),
-                    gemini=branch_name(run_id,"gemini"),
-                    integration=branch_name(run_id,"integration"),
+                    codex=branch_name(run_id, "codex"),
+                    gemini=branch_name(run_id, "gemini"),
+                    integration=branch_name(run_id, "integration"),
                 ),
                 claims=claims,
             ),
             leadership=leadership,
+            metrics=metrics,
         )
-        return dict(projects=projects,project=p)
-
+        return dict(projects=projects, project=p)

@@ -2,6 +2,14 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.0.0 · Codex ve Gemini eş düzey mühendislik merkezi
+
+* Eski modeller ve 0.1–0.7 artıkları (Ollama/Qwen, NVIDIA, Cline, OpenCode Free, eski sohbet arayüzü) kaldırıldı; tüm eski sürümler `v0.9.5` etiketi ve 0.8 klasöründe korunur.
+* `andromeda/orchestrator.py` eklendi: gerçek paralel Git worktree çalıştırması (`Codex` ∥ `Gemini`), sıkı dosya sahipliği ayrıştırıcısı, eş düzey çapraz inceleme ve test kapılı kontrollü entegrasyon.
+* `andromeda/version.py` ile tek sürüm kaynağına geçildi; `bridge.py` Windows Store `OpenAI.Codex` yolunu `winreg` ile dinamik bulur; `duo.py` salt okunur kota görünümü (`0–100%`) ile çalıştırma kota kilidini ayırır.
+* Proje merkezine (`studio.py`, `ui/studio.*`) proje arşivleme, görev düzenleme, canlı kota→liderlik bağlantısı ve gerçek **Ölçüm özeti** eklendi; `Andromeda.cmd doctor` iki sağlayıcıyı da denetler.
+* [KervanGrid canlı karşılaştırması](KERVANGRID-10.md) (24 modül, 1.716 test): Yalnız Codex’e göre **%42,73 hızlanma**, **%34,85 daha az Codex tokenı** (%47,20 net, %56,89 çıktı). 50 yerel 1.0 testi geçti.
+
 ## 0.9.5 · Çapraz inceleme ve kontrollü entegrasyon
 
 * `andromeda/review.py` eklendi: SQLite tabanlı `ReviewLedger`, kendi kendini onaylama yasağı (`SELF_REVIEW_FORBIDDEN`), kabul koşulu onayı (`CRITERIA_UNCHECKED`), commit SHA sabitleme (`STALE_REVIEW`), kompakt fark paketi (`build_review_packet`) ve çapraz onay + test kapılı `controlled_integrate`.

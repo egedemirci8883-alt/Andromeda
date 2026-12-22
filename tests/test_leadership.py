@@ -188,5 +188,5 @@ class LeadershipTests(TestCase):
 
     def test_launcher_uses_dynamic_version(self):
         launcher = (ROOT / "Andromeda.pyw").read_text(encoding="utf-8")
-        self.assertIn("from andromeda.hybrid import VERSION", launcher)
-        self.assertIn('r.json().get("version")!=VERSION', launcher)
+        self.assertIn("from andromeda.version import VERSION", launcher)
+        self.assertIn('r.json().get("version") != VERSION', launcher)

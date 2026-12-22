@@ -1,2 +1,4 @@
-"""Andromeda, kişisel kodlama yardımcısı."""
-__version__ = "0.3.0"
+"""Andromeda · Codex ve Gemini eş düzey yerel mühendislik merkezi."""
+from .version import VERSION
+
+__version__ = VERSION

@@ -1,21 +1,16 @@
-# Andromeda · 22 Aralık 2026 · Antigravity (0.9.5)
+# Andromeda · 22 Aralık 2026 · 1.0.0
 
-Ege ile Türkçe konuş. Codex kotası düşükken devam sorumlusu Gemini. Aynı işi iki modele tekrar yaptırma. Bu dosya yerel projenin giriş noktası. Her çalışma sonunda yapılanı, testleri ve sıradaki işi buraya, kalıcı kararları KARARLAR.txt sonuna ekle. Sohbet geçmişini varsayma. Yalnız bu projeyle ilgili dosyalara dokun.
+Ege ile Türkçe konuş. Bu dosya yerel projenin giriş noktasıdır. Her çalışma sonunda yapılanı, testleri ve sıradaki işi buraya, kalıcı kararları `KARARLAR.txt` sonuna ekle. Sohbet geçmişini varsayma. Yalnız bu projeyle ilgili dosyalara dokun.
 
 ## Durum
-- Etkin Windows proje klasörü `Andromeda-0.9`, sürüm **0.9.5**, Python 3.12, yerel port `18769`. Kardeş `Andromeda` (0.8), `18766` portu ve mevcut eski ZIP arşivleri korunur; yeni sürümlerde yerelde ek ZIP biriktirilmez, her önemli sürüm temizlenip Türkçe notlarla GitHub'a (`egedemirci8883-alt/Andromeda`) kaydedilir (`v0.9.2`, `v0.9.3`, `v0.9.4`, `v0.9.5` yayımlandı). `.state`, kişisel ayarlar, erişim bilgileri, Ollama modelleri ve Open WebUI hafızasına dokunulmaz.
-- Başlatıcı: `Andromeda.pyw` `andromeda.hybrid.VERSION` değerini dinamik denetler; Windows Başlat Menüsü kısayolu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Andromeda.lnk`) doğrudan `Andromeda-0.9\Andromeda.pyw` açar (Windows Arama'da "Andromeda" ile her zaman son sürüm).
-- 0.9.x çekirdek katmanları tamamlandı ve uçtan uca bağlandı:
-  - `andromeda/wire.py` (0.9.1): kısa görev mesajı protokolü (`REQ`/`READY`/`BLOCK`/`REVIEW`/`DONE`).
-  - `andromeda/worktree.py` (0.9.2): yerel Git kök doğrulaması, özel dosya koruması, tek sahip kuralı, kirli alan koruması, ayrı `codex`/`gemini`/`integration` çalışma ağaçları ve test kapılı entegrasyon.
-  - `andromeda/sessions.py` (0.9.3): SQLite `BEGIN IMMEDIATE` kilitli `SessionManager`, eşzamanlı Codex/Gemini oturumları, kalp atışı, kirli dosyaları koruyan `LEASE_EXPIRED` kurtarma ve hata/ihlal yalıtımlı `run_parallel`.
-  - `andromeda/leadership.py` (0.9.4): uydurma skor olmadan %5 kota koruması, en az 3 yerel doğrulama sonucu (doğruluk → ilk denemede başarı → medyan süre), karşılaştırılabilir yayımlanan ölçütler, açık `unverified_default` dönüşümü ve otomatik eş düzey `reviewer` eşleştirmesi.
-  - `andromeda/review.py` (0.9.5): `ReviewLedger`, kendi kendini onaylama yasağı (`SELF_REVIEW_FORBIDDEN`), commit SHA sabitleme (`STALE_REVIEW`), kompakt inceleme paketi (`build_review_packet`) ve çapraz onay + test kapılı `controlled_integrate`.
-  - `andromeda/studio.py` & `ui/studio.*`: yerel SQLite proje merkezi (görev, bağımlılık, dosya sahipliği, paralel oturumlar, çapraz inceleme, liderlik panosu, iletişim, ortak hafıza — alt süreç/model çağırmaz).
-- Doğrulama: **139 yerel test** (`Andromeda.cmd test` + `test_duo.py` kısmi kota testi) ve `node --check ui/studio.js` geçti. `bridge.binary()` artık Windows Store `OpenAI.Codex` güncellemelerini `winreg` ile dinamik bulur; canlı kota sorgusu iki sağlayıcı için doğrulandı.
+- Etkin Windows proje klasörü `Andromeda-0.9`, sürüm **1.0.0**, Python 3.12, yerel port `18769`. Kardeş `Andromeda` (0.8), `18766` portu ve mevcut eski arşivler korunur. Yeni sürümlerde yerelde ek ZIP üretilmez; her önemli sürüm gizlilik taramasıyla GitHub’a (`egedemirci8883-alt/Andromeda`) kaydedilir (`v1.0.0` yayımlandı). `.state` ve kişisel oturum verilerine dokunulmaz.
+- **1.0.0 sadeleştirmesi:** Eski modeller (Ollama/Qwen, NVIDIA, Cline, OpenCode Free) ve eski sohbet arayüzü (`index.html`/`panel.js`/`work.js`) 1.0’dan çıkarıldı (0.8 klasöründe ve GitHub `v0.9.5` etiketinde korunur).
+- **Başlatıcı:** `Andromeda.pyw` tek sürüm kaynağını (`andromeda/version.py`) dinamik denetler; Windows Başlat Menüsü kısayolu (`Start Menu\Programs\Andromeda.lnk`) doğrudan son sürümü açar. `Andromeda.cmd doctor` Python, Git, Codex, Antigravity SHA-512, iki sağlayıcının kotasını ve `studio.db` durumunu raporlar.
+- **Çekirdek modüller:** `version.py`, `core.py`, `bridge.py` (`winreg` Codex keşfi + `run_codex`), `duo.py` (`useG1Credits=False`, salt okunur 0–100% kota gösterimi + çalıştırmada katı kota koruması), `wire.py`, `worktree.py`, `sessions.py`, `leadership.py`, `review.py`, `orchestrator.py` (canlı paralel worktree + çapraz inceleme + test kapılı entegrasyon), `studio.py` (arşivleme, görev düzenleme, canlı kota→liderlik, ölçüm özeti), `panel.py`, `andromeda_mcp.py`.
+- **Doğrulama:** `Andromeda.cmd test` **50/50** (yalnız 1.0 çekirdek testleri), `node --check ui/studio.js`, `Andromeda.cmd doctor` geçti.
+- **Canlı ölçüm (`KERVANGRID-10.md`):** 24 modüllü, 1.716 gizli testli KervanGrid projesinde Andromeda 1.0 Paralel, Yalnız Codex’e göre **%42,73 daha hızlı** (`239,14 sn → 136,95 sn`), **%34,85 daha az toplam Codex tokenı** (**%47,20 net**, **%56,89 çıktı**) ve 3 puan yerine 1 puan Codex 5s kotası harcadı; iki sağlayıcı birleşik ham tokenı ise %109,9 arttı.
 
-## Sıradaki aşama · 1.0 hazırlığı
-0.9.1–0.9.5 altyapısı tamamlandı. Kullanıcı devam dediğinde **Andromeda 1.0** için:
-- İsteğe bağlı tek proje akışında (yerel çalışma alanı + proje merkezi) gerçek CLI/oturum köprüsü, iletişim token/bekleme süresi ölçüm özeti ve 1.0 kabul/regresyon kontrol listesini planla ve doğrula.
-- Kullanıcı onayı olmadan ek ücretli servis, ek kredi, otomatik yayın veya ana dala doğrudan birleştirme açma. Yalnız gerekli dosyaları oku; kısa durum bildirimleri, görev kimlikleri ve değişiklik farkları kullan.
-
+## Kullanım kuralı ve sıradaki adımlar
+- Küçük ve tek dosyalı görevlerde tek ajan (doğrudan Codex veya Gemini) kullan; büyük, çok modüllü, dosya sahipliği ayrılabilen işlerde hız ve Codex kotası tasarrufu için Andromeda 1.0 paralel akışını kullan.
+- Sıradaki isteğe bağlı 1.1 geliştirme adayları: Proje Merkezi arayüzünden kontrollü tek-tık önizlemeli `orchestrator` çalıştırma paneli, 1.0 MCP kaydının kullanıcı onayıyla güncellenmesi ve başarısız test sonrası tek turlu hedefli çapraz-onarım ölçümü.
+- Mevcut abonelikler dışında harcama yok: Google ek kredileri kapalı, ücretli API, otomatik ödeme ve ana dala doğrudan birleştirme yasak.
