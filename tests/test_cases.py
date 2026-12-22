@@ -33,7 +33,7 @@ class Validation(IsolatedAsyncioTestCase):
         self.assertTrue(all(len(row[1].split())>=9 for row in rows))
 
     def test_topic(self):
-        for v in ("","../test","test@example.com","Parola=test","veri taşıma"):
+        for v in ("","../test","a@b.example","Parola=test","veri taşıma"):
             with self.assertRaises(Blocked):
                 cases.plan(v)
 

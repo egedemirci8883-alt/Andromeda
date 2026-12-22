@@ -24,9 +24,9 @@ class Tasks(IsolatedAsyncioTestCase):
             work.route(dict(text="özet",model="bad"))
 
     def test_csv_privacy(self):
-        plan=work.route(dict(text="csv",source="ad;tutar\nAda;1,40\nDeniz;2,50"))
+        plan=work.route(dict(text="csv",source="ad;tutar\nEge;1,40\nDeniz;2,50"))
         self.assertIn("3.90",plan["source"])
-        self.assertNotIn("Ada",plan["source"])
+        self.assertNotIn("Ege",plan["source"])
         with self.assertRaises(Blocked):
             work.route(dict(text="csv",source="a;b\n1"))
 
@@ -104,7 +104,7 @@ class Tasks(IsolatedAsyncioTestCase):
 
     async def test_no_private_delegation(self):
         with patch("andromeda.cloud.complete") as request:
-            for source in ("parola=test123","example@example.com","C:/example/demo"):
+            for source in ("parola=test123","example@example.com","C:/Users/demo"):
                 with self.assertRaisesRegex(Blocked,"SECRET_DETECTED"):
                     await delegation.delegate("Özetle",source=source,root=self.root)
             request.assert_not_called()

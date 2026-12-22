@@ -1,31 +1,305 @@
-# Andromeda sürüm geçmişi
+ANDROMEDA  /  KARAR DEFTERİ
+16 Aralık 2026  •  Ege AI
 
-Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
+Bu dosya proje kararlarının tek kaydıdır. Yeni kararları tarih, gerekçe ve
+doğrulama sonucuyla sona ekle. Bir karar değiştiğinde önceki kaydı koru.
+Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
 
-0.5.0 · Yerel doğrulama ve toplu test
+01  Mevcut sistemi koruma
+    Qwen3.5 4B yerinde kalacak. Open WebUI ayarları ve hafızası korunacak.
+    Yerel üretim modellerini aynı anda GPU'ya yükleme. Yeni modeli ancak
+    ölçüm ve geri dönüş denemesinden sonra varsayılan yap. 9B ve embedding
+    geçişi, indeks yenileme ve damıtma bu sürümde doğrulanmış sayılmıyor.
 
-* Codex’in kayıtlı MCP sunucusuna bağlanan istemci durum ve önizleme denetimi yapıyor. Masaüstünde bağlantı testi var.
-* Yönlendirme testleri için onlu gruplar, isteğe bağlı tek düzeltme turu ve kısa hata özeti eklendi. Eksik satırlar ayrıca görülebiliyor.
-* İlk grubun sonuç bildirimindeki hata giderildi. Çevrimdışı pakette 63 test geçti.
-* 60 komutluk deneyde Codex kullanımı %7,90 azaldı. Süre ve diğer sağlayıcının token tüketimi arttı. Ayrıntılar [ölçüm raporunda](BENCHMARK.md).
-* Sınır: Dil kalitesi yalnızca örnekleme ile incelendi. Genel bir tasarruf yüzdesi çıkarılamaz.
+02  İş bölümü
+    Kullanıcı hedefi belirler. Codex işleri böler, sonuçları inceler ve
+    gerekli değişiklikleri uygular. Andromeda kendisine verilen görevleri
+    işler. Üretilen kod kendiliğinden çalışmaz. Dosya değişiklikleri
+    incelenebilir olmalı. ChatGPT web ile aktarım elle yapılır.
 
-0.4.0 · Hibrit görev dağılımı
+03  İnsan modu
+    Masaüstü kısayolu terminal gerektirmeden yerel paneli açar. Görev,
+    kaynak ve model seçimi bu ekrandadır. Planı göster veriyi göndermeden
+    önce incelemeyi sağlar. NVIDIA ile çalıştır tek tıkla işi başlatır.
+    İsteğe bağlı ikinci denetim bir ek istek harcar. Sohbet yerel başlar.
 
-Codex zorluk düzeyini bildirir. Qwen kısa yerel metinleri, Lightning özetleri, Super bağımsız taslakları hazırlar. Kritik işler ve başarısız görevler Codex’e döner. On komutluk pilotta hibrit yöntem 253 fazla Codex tokenı kullandı.
+04  Codex modu
+    Codex yerel MCP üzerinden görev iletir. Arayüzün açık olması gerekmez.
+    Görev kabulü panelden duraklatılabilir. Ekran seçimi ve görev kabulü
+    birbirinden bağımsızdır. Son seçilen ekran aynı tarayıcıda hatırlanır.
+    Codex modunda son 24 saatteki en yeni 20 çıktı gösterilir.
+    Örnek komut — Andromeda’ya asal sayı kontrolü için Python kodu yazdır.
 
-0.3.0 · Görev ajanı
+05  Hız ve kota
+    Tek görev için bir NVIDIA isteği, en fazla 1.850 çıktı tokenı ve
+    Codex'e 800 karakterlik önizleme hedeflendi. Devamı dosya ve karakter
+    aralığıyla okunabilir. Aynı MCP sürecindeki eşzamanlı özdeş işler
+    birleşir. Kayıtlı sonuç 24 saat yeniden kullanılabilir. Çıktı dosyaları
+    yerelde kalır. Codex'in gönderme ve okuma maliyeti sıfır değildir.
+    NVIDIA'nın toplam hesap bakiyesi ve ücretsiz kota sınırı doğrulanmadı.
+    Otomatik ücretli yedek sağlayıcı kullanılmayacak.
 
-İnsan ve Codex sekmeleri, MCP üzerinden görev ve dosya aktarımı, 24 saatlik önbellek ve Windows durum bildirimi eklendi. CSV özetleri yerelde hesaplanıyor.
+06  Modeller ve doğruluk
+    Super VL plan, rapor, Python ve kod inceleme görevlerini üstlenir.
+    Lightning çalışma kartları ve CSV için seçilir. Ultra iki kez HTTP 503
+    verdiği için otomatik seçim dışında tutuldu. CSV satırları yerelde
+    kalır. Başlıklar ve özetler modele gider. Sayısal özetleri Andromeda
+    hesaplar. Modelin önerisi ayrı gösterilir. Model seçimi değiştirilebilir.
 
-0.2.1 · Dosya düzenleyici
+07  Gizlilik ve sınırlar
+    Genel Codex talimatlarını değiştirerek tüm işleri NVIDIA'ya gönderme
+    önerisi özel veri riski nedeniyle otomatik incelemede reddedildi.
+    Yalnızca Andromeda'ya açıkça verilen, hassas olmayan işler devredilir.
+    Anahtar, özel dosya, kişisel veri ve sohbet geçmişi gönderilmez.
+    Filtreler her hassas veriyi yakalayamaz.
 
-Düzenleyici içeren 0.2 arşivine ayrı bir bakım etiketi verildi. Metin dosyaları için değişiklik önizlemesi, kaydetme onayı ve oturum içi geri alma eklendi.
+08  Kullanım bildirimi
+    Codex görev verdiğinde sağ üstte küçük ve sessiz bir bildirim görünür.
+    Bildirim odağı almaz. Yalnızca durum bilgisi taşır. Görev metnini
+    veya yanıtı göstermez. Durum sorguları bildirim üretmez.
 
-0.2.0 · Masaüstü paneli
+09  Bundan sonraki kararlar
+    Bu dosyayı yeni oturumlarda başlangıç kaydı olarak kullan. Açık
+    kararları test sonucundan ayır. Varsayılanları değiştirmeden önce
+    mevcut testleri ve ilgili canlı denemeyi tekrarla.
 
-Yerel tarayıcı arayüzü, sohbet ve taslak geçmişi, NVIDIA model seçimi ve istek başına token göstergesi eklendi.
+16 Aralık 2026  /  0.3 doğrulama notu
+    49 çevrimdışı test geçti. Yeni MCP istemcisiyle Super üzerinden Python
+    üretimi, panelde Lightning ile CSV, masaüstü kısayolunu tekrar açma,
+    mod seçiminin korunması, dosya bölümü okuma ve bildirim denendi.
+    Açık bağlantıda örnek önbellek okuması 2,3 ms sürdü. Bu tek ölçüm
+    bulut gecikmesini veya toplam Codex kotası kazancını göstermez.
+    Önceki sohbet eski bağlantıyı tutabilir. Yeni araçlar için yeni bir
+    Codex sohbeti aç. Gerekirse Codex uygulamasını yeniden başlat.
 
-0.1.0 · Yerel pilot
+16 Aralık 2026  /  0.4 hibrit görev dağılımı
 
-Ollama geçidi, model doğrulama, örnek CSV görevi, otomatik testler ve Cline bağlantı denemesi hazırlandı.
+10  Karmaşıklığı Codex belirler
+    Codex işi bağımsız parçalara ayırır. Çok küçük işler (tiny) ve karmaşık
+    işler (complex) Codex’te kalır. Mimari, güvenlik, entegrasyon, veri taşıma,
+    kritik hatalar ve son kontrol bu kapsamdadır. Andromeda bu tür bir risk
+    saptarsa düşük zorluk etiketine rağmen işi geri verir. Karma bir talimat
+    tek parça geldiyse önce Codex ayırır. Tüm projeyi tek modele devretme.
+
+11  Rutin işler için model seçimi
+    Basit (simple) kısa metin dönüşümleri yerel Qwen 4B’ye gider. Özet ve
+    sınıflandırma için Lightning kullanılır. Bağımsız Python, belge, inceleme
+    ve test taslakları için Super kullanılır. Rutin (routine) etiketini
+    Codex seçtiğinde Super devreye girer. Zorluk belirtilmezse (auto) yerel
+    kurallar uygulanır. Bu karar 06 numaralı model seçimini günceller.
+    Görev önizlemesi yereldir. Başarısız yerel iş kendiliğinden buluta gitmez.
+
+12  Doğrulama ve geri dönüş
+    Sonucu çağıran Codex doğrular. İş başarısız olursa otomatik tekrar
+    yerine Codex’e neden kodu döner. Test taslağında 3–10 ayrı senaryo,
+    girdi ve beklenen sonuç kontrol edilir. Taslak çalıştırılmış test sayılmaz.
+    İnsan modunda Codex için hazırlanan taslağı göndermek ayrı onay ister.
+
+13  Kota ve ölçüm
+    MCP yanıt sınırı yerel metinde 720, basit bulut işlerinde en çok 900,
+    rutin işlerde en çok 1.850 çıktı tokenıdır. Aynı girdiler 24 saat
+    önbellekten alınabilir. İlk önizleme en fazla 800 karakterdir.
+    24 saatlik dağılım, yeni çıktıları, tekrar kullanımı, Codex’te kalanları
+    ve geri dönen işleri ayrı sayar. Tamamlanan işlerin model tokenları ve
+    süreleri gösterilir. Codex tasarrufu yüzdesi henüz ölçülmedi.
+
+14  0.4 doğrulama notu
+    57 çevrimdışı test geçti. Qwen yazım düzeltmesi, Lightning özeti ve
+    Super test taslağı canlı denendi. İlk Super denemelerinde biçim kontrolü
+    hatayı yakaladı. Örnek biçim eklendikten sonra üç senaryo üretildi.
+    Qwen sonucunun aynı girdilerle MCP üzerinden tekrar okunması 5,1 ms
+    sürdü ve yeni üretim yapılmadı. Bu tek bir ölçümdür. Masaüstünde
+    kritik görevin yalnızca taslağa aktarımı ve yerel görev doğrulandı.
+    Test kayıtları ilk 24 saatte sayaçlara dahildir.
+
+16 Aralık 2026  /  0.4 ilk karşılaştırma
+    Aynı şartlarla 10 Türkçe yönlendirme testi üretildi. Codex tek başına
+    9.832 token, Super taslağını denetleyen Codex 10.085 token kullandı.
+    Her iki sonuç 10/10 geçti. Super 571 token kullandı. Taslaktaki 9 komut
+    6 kelime şartını karşılamadı. Başarısız ilk MCP denemesi ayrıca 29.878
+    Codex tokenı kullandı. Karşılaştırma geçici CLI çalıştırmalarına aittir.
+    Bu tek görevde tasarruf yok. Küçük ve katı biçim şartı olan bu tip işler
+    için doğrudan Codex tercih edilebilir. Varsayılanlar değiştirilmedi.
+
+16 Aralık 2026  /  0.5 doğrulama ve sürüm yönetimi
+
+15  Codex bağlantısı
+    Ölçümde kurulu MCP kaydını kullanan Codex app-server seçildi. Yerel
+    durum ve görev önizlemesi önce sınanır. 0.4 denemesinin özgün hatası
+    saklanmadığından kesin nedeni bilinmiyor. 0.5 ilk grubundaki eksik
+    sonuç alanı düzeltildi ve saklanan ilk 10 örnek tekrar üretim olmadan
+    okundu. Panelden bağlantı denendi. Global izinler değiştirilmedi.
+
+16  Büyük iş testi
+    Altı konuda 60 komut denendi. Doğrudan Codex 56/60 ve 11.118 token.
+    Andromeda denetimden önce 59/60, Codex örnek denetiminden sonra 60/60
+    ve 10.240 Codex tokenı. Super ayrıca sekiz istekte 3.334 token kullandı.
+    878 Codex tokenı azaldı. İki akışın toplam üretim süreleri ve mekanik
+    kontrolleri ayrı değerlendirildi. Başarı yüzdesi dil kalitesini veya
+    abonelik kotasındaki düşüşü ölçmüyor. Küçük testlerde Codex, büyük
+    düzenli işlerde yerel kontrol ve kısa özet tercih edilecek.
+
+17  GitHub
+    Kullanıcı egedemirci8883-alt/Andromeda deposunda herkese açık yayına
+    onay verdi. Sürüm kopyaları kişisel klasörlerden, özel ayarlardan,
+    anahtarlardan ve çalışma verilerinden ayrılacak. Büyük sürümlerde
+    yapılanlar, ölçümler ve kalan sorunlar CHANGELOG.md içine yazılacak.
+    Otomatik zamanlanmış paylaşım kurulmadı.
+
+18  Yayın sonucu ve sağlayıcı değerlendirmesi
+    https://github.com/egedemirci8883-alt/Andromeda adresine altı sürüm
+    etiketi, altı commit ve beş ana sürümün Türkçe notları gönderildi.
+    Yayın deposu outputs/GitHub/Andromeda, kişisel kurulum outputs/Andromeda.
+    İki kopya otomatik eşitlenmiyor. Yayımlanan 0.5 sürümünde NVIDIA anahtarı
+    yalnızca ortam değişkeninden alınır. Özel yerel kod profili kapalıdır.
+    NVIDIA model listesindeki 33 kayıtta DeepSeek yoktu. Doğrudan DeepSeek
+    API bağlantısı açılmadı. Model değişimi için aynı 60 örnekte ölçüm önerildi.
+
+19  10 modüllü sipariş deneyi
+    PazarLab karşılaştırması outputs/Andromeda-modul-testi klasöründe.
+    İlk 200 test ve sonradan eklenen 10 sınır testi iki sürümde de sınandı.
+    Doğrudan Codex 210/210, hibrit ilk tur 163/210, düzeltme sonrası 210/210.
+    Codex toplamı sırasıyla 12.676, 11.586 ve 22.626 token. İki Super
+    düzeltme isteği zaman aşımına uğradı. Kargo kusuru 37 akışı etkiledi.
+    Bu ölçümde birbirine bağlı iş kurallarını Codex’e vermek daha verimliydi.
+    Tek ölçümden dolayı çalışan sistemin varsayılanları değiştirilmedi.
+
+20  Andromeda 0.6 · 18 Aralık 2026
+    Önce modül bağımlılıklarını kontrol et. Kritik işleri ve entegrasyonu
+    Codex’e ayır. Bağımsız rutin parçalar için tek Super denemesi yap.
+    Doğrulanmış bileşenleri yalnızca sözleşme ve dosya özetleri eşleşirse
+    kullan. İlk üç bileşen vatcalc, analytics ve exporter.
+    İmza, tür, bağımlılık, tamsayı hesabı ve sınır davranışlarını denetle.
+    Sözleşme açıkça izin veriyorsa bir yerel tip kontrolü ekle ve testleri
+    tekrarla. Başarısız değişikliği at. Açık kalan modülleri kritik işlerle
+    tek Codex çağrısında birleştir. MCP üzerinden üretilen kodu çalıştırma.
+    Süre ve tokenlar görev kaydında, başarı ve düzeltme sayıları sözleşme
+    özetiyle tutulur. En az üç taze Super denemesinde başarı üçte ikinin
+    altına düşerse aynı sözleşmeyi Codex’e bırak. Tekrarları sayma.
+
+21  PazarLab karşılaştırması · 18 Aralık 2026
+    Eski kodlar 210 sabit ve 150 yeni testte yeniden çalıştırıldı.
+    Yalnız Codex 360/360 ve 12.676 Codex tokenı kullandı.
+    0.5 ilk tur 246/360 ve 11.586, düzeltilmiş hali 360/360 ve 22.626.
+    0.6 yerel düzeltme öncesi 358/360, sonrası 360/360. Tek Codex
+    çağrısı 11.410, iki Super çağrısı 1.405 token kullandı.
+    Yalnız Codex’e göre Codex kullanımı %9,99 azaldı. İki sağlayıcının
+    toplamı 12.815 ile 139 token arttı. Bu bir hesap kotası ölçümü değil.
+    Üç bileşen yeniden kullanıldı. Tek proje sonucu başka projelere
+    genellenmeyecek. Model profilleri, kullanıcı hafızası ve izinler korundu.
+    Deney dosyaları Andromeda-modul-testi/v06 klasöründe.
+
+22  Andromeda 0.7 · 18 Aralık 2026
+    Python işlerini açıkça seçilen gruplarda, en fazla üç işlevi aynı
+    istekte üreterek işle. Ad ve imza çakışmalarını ayır. Her çıktıyı tek
+    başına doğrula. Yalnızca basit ve paylaşılabilir olarak işaretlenen
+    bağlı işlevleri, gerektirdikleri modüller testi geçtikten sonra devret.
+    Başarısız modülü ikinci kez Super’a gönderme. Kalan işlerin eksiksiz
+    tanımlarını ve kullandıkları hazır arayüzleri bir kez Codex’e ilet.
+    MCP üzerinden model çıktısını çalıştırma. Testleri proje ortamında yap.
+
+23  RasatNet · 18 Aralık 2026
+    Yeni, kurgusal gözlemevi planlama projesi 20 modülden oluşuyor.
+    Önceki projelerden kod alınmadı. Üç yöntem de sıfırdan üretildi.
+    Önceden sabitlenen 1.200 ana testin tamamı her üç yöntemde geçti.
+    Sonradan eklenen 100 gecede yalnız Codex ve 0.7 tam puan aldı.
+    0.6 filtre adlarında kısmi eşleşme nedeniyle 50 gecede hata yaptı.
+    Ayrı kontrol kopyasında yalnız filtre modülü değişince 100/100 geçti.
+    Doğrudan Codex 12.171 token, 31,219 sn. 0.6 için 11.848 Codex ve
+    2.735 Super tokenı, 40,375 sn. 0.7 için 11.471 Codex ve 3.018 Super
+    tokenı, 44,425 sn. Süreler üretim adımlarının toplamıdır.
+    0.7 doğrudan Codex’e göre %5,75 daha az Codex tokenı kullandı.
+    Toplam token %19,05 arttı. %25–40 tasarruf hedefine ulaşılamadı.
+    Gruplu üretim isteğe bağlı kalacak. Hız ve toplam tüketim önemliyse
+    bu tip işlerde doğrudan Codex’i tercih et. Tek koşuyu genelleme.
+    Ham ölçümler ve denetim sonuçları outputs/RasatNet klasöründe.
+
+24  OpenCode DeepSeek Free · 18 Aralık 2026
+    0.7.1 sürümünde Görev ajanına ve MCP'ye isteğe bağlı OpenCode Free
+    eklendi. Yalnız opencode/deepseek-v4.1-flash-free kabul edilir.
+    Her yeni üretimde ad ve sıfır fiyat doğrulanır. Ücretli alternatif ve
+    ikinci model kapalıdır. OpenCode geçici klasörde, kişisel hesap veya
+    API anahtarı aktarılmadan kullanılır. Ücretsiz erişim süreli olabilir.
+    Canlı test ücretsiz kullanım sınırında durdu. Bu nedenle başarıyla
+    model çıktısı alındığı henüz doğrulanmadı. Otomatik seçim değişmedi.
+
+25  Andromeda 0.8 · 22 Aralık 2026
+    Codex görev dağılımını ve entegrasyonu yönetir. andromeda_antigravity
+    MCP aracı yalnız açıkça izin verilen, paylaşılabilir metni Antigravity
+    CLI 1.6.2 üzerinden Gemini Neon Medium’a iletir. Önizleme varsayılandır.
+    Google tarafında useG1Credits=false, modelProvider boş, araçlar strict.
+    API anahtarı aktarılmaz. Kota doğrulanamazsa veya iki Google kotasından
+    biri %5 altındaysa dur. Yeniden deneme ve ücretli yedek sağlayıcı yok.
+    Deneyde Codex planı Plus, ek kredi bakiyesi sıfırdı. Ek kredi satın
+    alınmadı. Bu denetimler diğer uygulamaların fatura ayarlarını değiştirmez.
+    Kullanıcı isteği gereği geçmiş ölçümler için tekrar üretim yapma.
+
+26  RasatNet · Aynı 1.200 ana ve 100 stres testi
+    Tüm yöntemler 1.300/1.300 geçti. 0.7 ve yalnız Codex çıktıları arşivle
+    eşleştirilip yeniden sınandı. 0.8 sıfırdan bir Google ve bir Codex
+    çağrısıyla üretildi. 16 Gemini modülü ön kontrolleri geçti. Codex dört
+    entegrasyon modülü yazdı. Codex toplamı doğrudan 12.171, 0.7 ile 11.471,
+    0.8 ile 10.573. 0.8 ayrıca 21.269 Gemini tokenı kullandı. Üretim süreleri
+    31,219 / 44,425 / 64,140 sn. Yalnız Codex’e göre Codex tüketimi %13,13
+    azaldı. Toplam kullanım ve süre arttı. Küçük işlerde doğrudan Codex,
+    Codex kotası öncelikliyse tek grupta Antigravity kullanılacak.
+    Deney ve ayrıntılı kayıtlar outputs/RasatNet/v08 içinde.
+
+27  Andromeda 0.9 · 22 Aralık 2026 · İlk proje merkezi
+    0.8 kendi klasöründe korunur. 0.9 ayrı kısayol, 18769 numaralı
+    yerel port ve kendi .state/studio.db dosyasıyla çalışır. Kişisel
+    kayıtlar taşınmaz. Mevcut Codex MCP kaydı 0.8 üzerinde kalır.
+    Yeni panel proje hedefini, görevleri, kabul koşullarını, sahipliği,
+    bağımlılıkları, kararları ve arayüz sözleşmelerini yerelde tutar.
+    Görev durumu elle kaydedilir. İlerleme, doğrulama sonucu girilen
+    görevlerin ağırlığının toplam iş ağırlığına oranıdır. Durum değişimi
+    tek başına ajan çalıştırmaz. Hazır görev için yalnız kabul koşulu,
+    bağımlılık sonuçları ve seçilen hafıza kayıtları panoya alınır.
+
+28  Andromeda 1.0 için tasarım yönü
+    Ana giriş Andromeda. Codex ve Gemini eş düzey iki mühendis olacak.
+    Liderlik iş alanına göre değişecek. Karşılaştırılabilir yayımlanmış
+    testler başlangıçta yol gösterecek. Yerel sonuçlar biriktikçe ilk
+    denemede başarı, doğruluk, süre ve kalan kota da hesaba katılacak.
+    Küçük modeller silinmeyecek. Yeni proje merkezinde otomatik çağrılmayacak.
+    Gereksiz çağrıları önle. Görev ve sözleşme kimlikleri kullan, tam
+    geçmişi gönderme. İletişim tokenlarını ve bekleme sürelerini ölç.
+    Sıradaki aşamalar kısa mesaj protokolü, ayrı Git worktree alanları,
+    paralel oturumlar, lider seçimi, karşılıklı inceleme ve testli birleştirme.
+    Bu aşamalar henüz etkin değil. Kullanıcı onayı olmadan ek ücretli
+    servis, otomatik yayın veya ana dala birleştirme açılmayacak.
+
+29  Andromeda 0.9.1 · 22 Aralık 2026 · İlk ortak geliştirme
+    Codex, MCP üzerinden Gemini Neon Medium’a yalnız protokol şartnamesini
+    iletti. Gemini andromeda/wire.py modülünü yazdı. Codex eşzamanlı olarak
+    proje kayıtlarını ve paneli geliştirdi, kodu inceledi ve birleştirdi.
+    Tek Antigravity çağrısı 42,12 saniye ve 18.720 Gemini tokenı kullandı.
+    Bu ölçüm Codex tüketimini içermez. Ek kredi kullanımı kapalıydı.
+    REQ, READY, BLOCK, REVIEW ve DONE mesajları görev kimliği ve en fazla
+    sekiz hafıza referansı taşır. Açıklama isteğe bağlı ve 240 karakterle
+    sınırlıdır. Yinelenen bekleyen mesajlar reddedilir. DONE, doğrulama
+    yerine geçmez. Kayıt ve okuma yereldir. Otomatik karşılıklı model
+    çağrısı yoktur. 109 test ve geçici panel denemesi geçti.
+
+30  Codex → Antigravity devri · 22 Aralık 2026
+    DEVIR.md özeti MCP ile Gemini’ye iletildi. Gemini 0.9.1 sürümünü,
+    0.8’in korunacağını ve geçici Git deposunda 0.9.2 testini teyit etti.
+    Yeni oturumlarda bu dosyayı okut. Kota bitişinde otomatik geçiş yok.
+    0.9.2 uygulaması ve GitHub yayını bu devir sırasında başlatılmadı.
+
+31  Andromeda 0.9.2 · 22 Aralık 2026 · Yerel Git Worktree altyapısı
+    Antigravity (Gemini) projeyi devraldı. Andromeda-0.9 ve üst klasöründe
+    Git deposu olmadığı, 0.8 klasörünün ve 0.9.1 ZIP yedeğinin korunduğu
+    doğrulandı. GitHub'daki egedemirci8883-alt/Andromeda deposu salt okunur
+    denetlendi: ADMIN yetkisi mevcut, son yayın v0.5.0. Yerel çalışma
+    üzerine yazma, push, force, silme veya ana dala birleştirme yapılmadı.
+    andromeda/worktree.py eklendi: tam Git kök denetimi (üst depo reddi),
+    özel dosya koruması (.state, .env*, *.db, *.key, *.log, secrets/auth),
+    tek sahip dosya kuralı (Codex/Gemini örtüşme ve büyük/küçük harf engeli),
+    kirli çalışma alanını bozmadan durma, ayrı codex/gemini/integration
+    worktree dalları ve yalnızca entegrasyon dalında --no-commit --no-ff
+    birleştirme + test kapısı (çakışmada ve başarısız testte merge --abort).
+    andromeda/studio.py ve ui/studio.* görev bazlı dosya sahipliği ile
+    deterministik worktree dal planını ekledi; studio.py alt süreç çağırmaz.
+    Gerçek geçici Git depolarında 10 yeni test dahil 119 yerel test ve
+    node --check ui/studio.js geçti. Ek kredi veya ücretli API kullanılmadı.

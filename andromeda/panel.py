@@ -18,11 +18,12 @@ from .core import ROOT, STATE, Job, Blocked, config, exclusive, history
 from .gateway import OLLAMA, inventory, inference
 from .verify import check_reference, check_reviewed
 
-PORT = 18766
+PORT = 18769
 ASSETS = ROOT / "ui"
 ACTIONS = {"ask","code","draft","probe","reviewed","reference","cline-check","consult","work"}
 STATIC = {"index.html":"text/html","style.css":"text/css","panel.js":"text/javascript","work.js":"text/javascript",
-          "stars.js":"text/javascript","logo.svg":"image/svg+xml"}
+          "stars.js":"text/javascript","logo.svg":"image/svg+xml",
+          "studio.html":"text/html","studio.css":"text/css","studio.js":"text/javascript"}
 
 
 async def models():
@@ -205,11 +206,21 @@ class Panel:
 
     async def api(self,op,data):
         self.last_seen=time.monotonic()
+        if op=="studio":
+            from .studio import transact
+            return await asyncio.to_thread(transact,self.root,data)
         if op=="preview":
             plan=work.route(data)
             return {"plan":plan,"digest":agent.fingerprint(plan)}
         if op=="codex":
             return delegation.dashboard(self.root,data)
+        if op=="duo-quota":
+            from . import duo
+            try:
+                google,codex=await asyncio.gather(duo.availability(),duo.codex_quota())
+                return dict(google=google,codex=codex,model=duo.MODEL)
+            except (OSError,TimeoutError,ValueError):
+                raise Blocked("DUO_CHECK") from None
         if op=="mcp-check":
             from .codex_link import check
             try:
@@ -263,7 +274,9 @@ class Panel:
                 if plan["critic"] and not cloud.catalog()[plan["critic"]]["configured"]:
                     raise Blocked("NVIDIA_KEY")
                 data={"profile":name,"plan":plan,"confirm":data.get("confirm")}
-            if not isinstance(name,str) or name not in ("local","code",*cloud.CLOUD):
+            if name in ("deepfree","agy") and (kind!="work" or data.get("confirm")!=name):
+                raise Blocked("CONSENT_REQUIRED")
+            if not isinstance(name,str) or name not in ("local","code","deepfree","agy",*cloud.CLOUD):
                 raise Blocked("UNKNOWN_PROFILE")
             if name in cloud.CLOUD:
                 if kind not in {"ask","code","work"} or data.get("confirm") != name:
@@ -286,7 +299,7 @@ class Panel:
         path=req.path_params["path"] or "index.html"
         if req.method=="GET" and path in STATIC:
             raw=(ASSETS/path).read_bytes()
-            if path=="index.html":
+            if path in ("index.html","studio.html"):
                 raw=raw.replace(b"__SESSION__",self.key.encode())
                 self.last_seen=time.monotonic()
             return Response(raw,media_type=STATIC[path],headers={

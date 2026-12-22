@@ -16,7 +16,7 @@ if sys.stdout is None:
 
 
 def launch(address):
-    address+="/#work"
+    address+="/studio.html"
     for location in ("ProgramFiles(x86)","ProgramFiles"):
         exe=Path(os.environ.get(location,"C:/Program Files"))/"Microsoft/Edge/Application/msedge.exe"
         if exe.is_file():
@@ -34,9 +34,9 @@ def ready(address):
     with httpx.Client(trust_env=False,timeout=1.5) as c:
         try:
             r=c.get(address+"/ready")
-            if r.status_code!=200 or r.json().get("app")!="andromeda-panel":
+            if r.status_code!=200 or r.json().get("app")!="andromeda-panel" or r.json().get("version")!="0.9.1":
                 raise RuntimeError("Port occupied")
-            for path in ("/","/panel.js","/work.js","/style.css"):
+            for path in ("/studio.html","/studio.js","/studio.css","/","/panel.js","/work.js","/style.css"):
                 if c.get(address+path).status_code!=200:
                     raise RuntimeError("Missing UI asset")
             return True
@@ -102,4 +102,4 @@ if __name__=="__main__":
     except Exception as exc:
         if "--serve" in sys.argv:
             raise
-        ctypes.windll.user32.MessageBoxW(0,"Andromeda açılamadı. Python 3.12 kurulumu ve 18766 bağlantı noktasını kontrol et.\n"+type(exc).__name__,"Andromeda",16)
+        ctypes.windll.user32.MessageBoxW(0,"Andromeda açılamadı. Python 3.12 kurulumu ve 18769 bağlantı noktasını kontrol et.\n"+type(exc).__name__,"Andromeda",16)

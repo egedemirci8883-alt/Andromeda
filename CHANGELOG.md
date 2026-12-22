@@ -2,6 +2,42 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.9.2 · Yerel Git Worktree altyapısı
+
+* `andromeda/worktree.py` eklendi: tam Git kök denetimi (üst klasör deposu reddi), özel dosya koruması (`.state`, `.env*`, `*.db`, `*.key`, `*.log`), tek sahip dosya kuralı, kirli çalışma alanı koruması ve ayrı `codex`/`gemini`/`integration` çalışma ağaçları.
+* Entegrasyon yalnızca ayrı `integration` dalında `--no-commit --no-ff` ile yapılır; çakışmada veya test başarısızlığında birleştirme geri alınır, ana dala doğrudan birleştirme engellenir.
+* Proje merkezine (`andromeda/studio.py`, `ui/studio.*`) görev bazlı dosya sahipliği ve worktree dal özeti eklendi. 119 yerel test geçti.
+
+## 0.9.1 · Kısa görev mesajları
+
+* Gemini’nin geliştirdiği kodlama ve ayrıştırma modülü Codex’in geliştirdiği yerel iletişim paneline bağlandı. Görev ve hafıza referansları doğrulanıyor.
+
+## 0.9.0 · Yerel proje merkezi
+
+* Proje ve görev kayıtları, iki sorumlu kartı, ön koşullar ve ağırlıklı ilerleme eklendi.
+* Kararlar ve sözleşmeler arasından seçimle kısa görev aktarımı hazırlanabiliyor.
+* Otomatik ajan çağrısı yok. 106 yerel test geçti.
+
+## 0.8.0 · Codex ve Google Antigravity
+
+* MCP ile tek görev devri, Google ek kredi engeli, model önizlemesi ve iki sağlayıcının kalan plan kotaları eklendi.
+* Kullanıcı moduna Antigravity seçeneği eklendi. 100 uygulama testi ve [1.300 RasatNet kontrolü](RASATNET-08.md) geçti.
+
+## 0.7.0 · Gruplu üretim ve aşamalı doğrulama
+
+* En fazla üç işlevi birlikte üreten, sonuçları ayrı modüllere bölen isteğe bağlı MCP aracı eklendi.
+* Test edilen bağımlılıkların kullanılabildiği ikinci aşama ve yalnız gerekli arayüzlerle Codex’e toplu devir eklendi.
+* Codex sekmesine grup sayıları ve bağlantı testine yerel grup önizlemesi eklendi.
+* [20 modüllü RasatNet deneyi](RASATNET.md) üç yöntemi aynı kabul ve stres testleriyle karşılaştırıyor.
+
+## 0.6.0 · Modül planlama ve yerel düzeltme
+
+* Bağımlılık sıralaması, eksik modül ve döngü kontrolü, risk ayrımı ve tek toplu devir eklendi.
+* Yerel kitaplığın ilk üç kaynağı PazarLab 0.5’ten geliyor. Sözleşme ve kod eşleşmeleri SHA-256 ile kontrol ediliyor.
+* Modül doğrulama işlevleri, tek denemelik tip düzeltmesi, yeniden sınama ve sözleşme bazında başarı sayacı eklendi.
+* Codex sekmesi doğrulama özetini gösteriyor. MCP bağlantı testi planlama ve kayan nokta denetimini de kapsıyor.
+* [PazarLab deneyi](PAZARLAB-06.md) aynı 210 testle birlikte 150 yeni testi kapsıyor.
+
 ## 0.5.0 · Yerel doğrulama ve toplu test
 
 * Codex’in kayıtlı MCP sunucusuna bağlanan istemci durum ve önizleme denetimi yapıyor. Masaüstünde bağlantı testi var.
