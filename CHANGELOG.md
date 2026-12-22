@@ -2,6 +2,10 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.9.1 · Kısa görev mesajları
+
+* Gemini’nin geliştirdiği kodlama ve ayrıştırma modülü Codex’in geliştirdiği yerel iletişim paneline bağlandı. Görev ve hafıza referansları doğrulanıyor.
+
 ## 0.9.0 · Yerel proje merkezi
 
 * Proje ve görev kayıtları, iki sorumlu kartı, ön koşullar ve ağırlıklı ilerleme eklendi.

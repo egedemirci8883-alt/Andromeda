@@ -268,3 +268,15 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     paralel oturumlar, lider seçimi, karşılıklı inceleme ve testli birleştirme.
     Bu aşamalar henüz etkin değil. Kullanıcı onayı olmadan ek ücretli
     servis, otomatik yayın veya ana dala birleştirme açılmayacak.
+
+29  Andromeda 0.9.1 · 22 Aralık 2026 · İlk ortak geliştirme
+    Codex, MCP üzerinden Gemini Neon Medium’a yalnız protokol şartnamesini
+    iletti. Gemini andromeda/wire.py modülünü yazdı. Codex eşzamanlı olarak
+    proje kayıtlarını ve paneli geliştirdi, kodu inceledi ve birleştirdi.
+    Tek Antigravity çağrısı 42,12 saniye ve 18.720 Gemini tokenı kullandı.
+    Bu ölçüm Codex tüketimini içermez. Ek kredi kullanımı kapalıydı.
+    REQ, READY, BLOCK, REVIEW ve DONE mesajları görev kimliği ve en fazla
+    sekiz hafıza referansı taşır. Açıklama isteğe bağlı ve 240 karakterle
+    sınırlıdır. Yinelenen bekleyen mesajlar reddedilir. DONE, doğrulama
+    yerine geçmez. Kayıt ve okuma yereldir. Otomatik karşılıklı model
+    çağrısı yoktur. 109 test ve geçici panel denemesi geçti.

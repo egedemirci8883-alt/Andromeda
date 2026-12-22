@@ -1,4 +1,6 @@
-# Andromeda · Masaüstü 0.9
+# Andromeda · Masaüstü 0.9.1
+
+Görev kartındaki **Mesaj** ile Codex veya Gemini adına kısa kayıt oluştur. **İletişim** bölümünde bir mesajı kopyalayabilir, içe aktarabilir veya okundu olarak işaretleyebilirsin. Örneğin `T1 REQ M1 | Şema gerekli` birinci görevde M1 kaydına atıfta bulunur. Kayıt metni kopyalanmaz. Bu paneldeki mesajlar yereldir ve kendiliğinden model başlatmaz. Gerçek görev devri için Codex’in Andromeda MCP bağlantısı kullanılır.
 
 Masaüstünden **Andromeda 0.9** kısayolunu aç. Yeni proje oluştur, hedefini kaydet ve kabul koşullarını yazarak Codex ile Gemini arasında görevleri paylaştır. Görev metni düğmesiyle gerekli kararları seçip kopyalayabilirsin. Çalışmayı ilgili uygulamada başlat. İnceleme sonunda test sonucunu elle gir. Panel bu kaydı doğrulanmış iş olarak sayar. Canlı ajan takibi veya otomatik kod çalıştırma yapmaz.
 

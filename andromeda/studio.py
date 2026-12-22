@@ -38,6 +38,7 @@ def transact(root,data):
             p=json.loads(body)
             if op!="read":ensure(data.get("rev")==rev,"STALE")
         tasks=p["tasks"]
+        mailbox=p.setdefault("messages",[])
         def task(n):
             ensure(type(n) is int and 1<=n<=len(tasks))
             return tasks[n-1]
@@ -71,6 +72,31 @@ def transact(root,data):
             ident="M"+str(len(p["notes"])+1)
             p["notes"].append(dict(ref=ident,kind=kind,text=value(data,"text",1800),at=int(time.time())))
             msg=f"{ident} · {kind} eklendi"
+        elif op=="message":
+            from .wire import encode,decode
+            sender=data.get("sender")
+            ensure(sender in ("Codex","Gemini"))
+            try:
+                line=data.get("line")
+                if line is None:
+                    line=encode(data.get("task"),data.get("code"),data.get("refs",[]),data.get("body",""))
+                packet=decode(line)
+            except ValueError:
+                raise Blocked("WIRE_INVALID") from None
+            t=task(packet["task"])
+            ensure(set(packet["refs"])<={n["ref"] for n in p["notes"]},"WIRE_REF")
+            ensure(not any(m["sender"]==sender and m["line"]==line and not m["read"] for m in mailbox),"WIRE_DUP")
+            recipient="Codex" if sender=="Gemini" else "Gemini"
+            mailbox.append(dict(id=len(mailbox)+1,at=int(time.time()),sender=sender,recipient=recipient,
+                                line=line,read=False,**packet))
+            msg=f"{sender} → {recipient} · T{t['id']} · {packet['op']}"
+        elif op=="ack":
+            mid=data.get("message")
+            ensure(type(mid) is int and 1<=mid<=len(mailbox))
+            m=mailbox[mid-1]
+            ensure(not m["read"])
+            m["read"]=True
+            msg=f"T{m['task']} · Mesaj okundu olarak işaretlendi"
         elif op=="assign":
             t=task(data.get("task"))
             ensure(t["state"]=="todo")

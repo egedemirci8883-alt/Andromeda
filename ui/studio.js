@@ -78,6 +78,39 @@ function card(name){
  el('small','',q?'Kalan kota · 5 saat %'+q.window+' · Haftalık %'+q.weekly:'Kota sorgulanmadı'));
  return a
 }
+const codes={REQ:'Bilgi isteği',READY:'Hazır',BLOCK:'Engel',REVIEW:'İnceleme isteği',DONE:'Tamamlandı'};
+Object.assign(errors,{WIRE_INVALID:'Mesaj biçimini ve boşlukları kontrol et. En fazla 8 kayıt seç.',WIRE_REF:'Bu projede böyle bir kayıt yok.',WIRE_DUP:'Aynı mesaj zaten bekliyor.'});
+function message(t){
+ modal('Kısa mesaj · T'+t.id,()=>{
+  field('Gönderen','sender','select',0,agents.map(x=>[x,x])).value=t.owner;
+  field('Tür','code','select',0,Object.entries(codes));
+  const x=field('Açıklama (isteğe bağlı)','body','input',240);x.required=false;
+  checks('ORTAK HAFIZA · EN FAZLA 8',project.notes.map(n=>[n.ref,n.ref+' · '+n.text.slice(0,55)]),'refs');
+  fields.append(el('small','','Diğer ajana yönelik yerel kayıt. Model çağırmaz, görev durumunu değiştirmez.'));
+ },f=>change('message',{task:t.id,sender:f.get('sender'),code:f.get('code'),body:f.get('body').trim(),refs:f.getAll('refs')}),'Kaydet')
+}
+function inbox(p){
+ const all=p.messages||[],pending=all.filter(m=>!m.read);
+ const b=box('box',box('row',el('h2','','İletişim'),el('small','tag',pending.length+' bekliyor')));
+ if(!all.length)b.append(el('p','empty','Görevde Mesaj seçeneğiyle kısa bir kayıt oluştur.'));
+ if(p.tasks.length)b.append(btn('Kısa mesaj al',()=>modal('Mesajı içe aktar',()=>{
+  field('Gönderen','sender','select',0,agents.map(x=>[x,x]));
+  field('Örnek · T1 REQ - | Şema gerekli','line','input',580)
+ },f=>change('message',Object.fromEntries(f))),'tiny'));
+ const group=el('details');group.append(el('summary','','Okunanlar · '+(all.length-pending.length)));
+ for(const m of [...all].reverse()){
+  const r=box('item',el('small','tag',m.sender+' → '+m.recipient+' · T'+m.task),el('h3','',codes[m.op]));
+  if(m.body)r.append(el('p','',m.body));
+  const d=el('details');d.append(el('summary','','Mesaj ve referanslar'),el('p','',m.line));
+  for(const id of m.refs)d.append(el('p','',id+' · '+p.notes.find(n=>n.ref===id).text));
+  const copy=btn('Kopyala',async()=>{await navigator.clipboard.writeText(m.line);toast('Kısa mesaj kopyalandı')});
+  const actions=box('line',copy);
+  if(!m.read)actions.append(btn('Okundu',()=>change('ack',{message:m.id})));
+  r.append(d,actions);(m.read?group:b).append(r)
+ }
+ if(all.length>pending.length)b.append(group);
+ return b
+}
 function item(t){
  const b=box('item',box('row',el('small','','T'+t.id+' · '+t.owner+' · '+t.weight+' puan'),el('small',t.blocked?'hold':t.state==='done'?'good':'tag',t.blocked?'Bekliyor':states[t.state])),el('h3','',t.title),el('p','',t.criteria));
  if(t.deps.length)b.append(el('small','','Ön koşul · '+t.deps.map(x=>'T'+x).join(', ')));
@@ -90,6 +123,7 @@ function item(t){
  if(t.state==='review')line.append(btn('Doğrula',()=>modal('Doğrulama kaydı',()=>field('Test veya inceleme sonucu','proof','textarea',500),f=>change('move',{state:'done',task:t.id,proof:f.get('proof')})),'primary'),btn('Geri gönder',()=>move('doing')));
  if(t.proof)b.append(el('p','good',t.proof));
  if(!t.blocked&&t.state!=='done')line.append(btn('Görev metni',()=>brief(t)));
+ line.append(btn('Mesaj',()=>message(t)));
  b.append(line);return b
 }
 function render(){
@@ -109,7 +143,7 @@ function render(){
  for(const n of [...p.notes].reverse())notes.append(box('item',el('small','tag',n.ref+' · '+n.kind),el('p','',n.text)));
  const events=box('box',el('h2','','Son hareketler'));
  for(const e of p.events.slice(0,12))events.append(box('item',el('small','',new Date(e.at*1000).toLocaleString('tr-TR')),el('p','',e.text)));
- v.append(box('lower',tasks,box('',notes,events)))
+ v.append(box('lower',tasks,box('',inbox(p),notes,events)))
 }
 $('#quota').onclick=async e=>{
  const b=e.currentTarget;b.disabled=true;b.textContent='Sorgulanıyor…';
