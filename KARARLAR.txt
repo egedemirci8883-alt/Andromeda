@@ -353,3 +353,9 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     incelemeler bölümü eklendi. Gerçek geçici Git depolarında 0.9.1-0.9.5 uçtan
     uca akış testi dahil 138 yerel test ve node --check ui/studio.js geçti.
     v0.9.5 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.
+    Ek bakım (22 Aralık 2026): bridge.binary() Windows Store AppModel kayıt
+    defterinden (winreg) güncel OpenAI.Codex yolunu dinamik bulacak şekilde
+    düzeltildi (eski statik codex_path.txt sürüm güncellemesinde bozuluyordu);
+    panel.py duo-quota tek sağlayıcı hatasında diğer sağlayıcının kotasını
+    koruyacak biçimde güncellendi. Canlı sorgu doğrulandı (Gemini %76/%94,
+    Codex %10/%70). 139 test (test_duo 9/9) geçti.

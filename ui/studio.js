@@ -2,7 +2,7 @@
 const $=q=>document.querySelector(q),dialog=$('dialog'),fields=$('#fields'),agents=['Codex','Gemini'];
 let project,quotas={},timer,version=0;
 const states={todo:'Sırada',doing:'Çalışılıyor',review:'İncelemede',done:'Doğrulandı'};
-const errors={DEPENDENCY:'Önce bağlı görevleri doğrula.',BUSY:'Bu sorumlunun üzerinde çalıştığı bir görev var.',STALE:'Proje değişti. Pencereyi kapatıp son kaydı kontrol et.',AGY_QUOTA:'Google kotası düşük veya doğrulanamadı.',CODEX_BUDGET:'Codex planı veya kredi kontrolü geçilemedi.',BAD_INPUT:'Alanları kontrol et.',AGY_INSTALL:'Antigravity CLI bulunamadı.'};
+const errors={DEPENDENCY:'Önce bağlı görevleri doğrula.',BUSY:'Bu sorumlunun üzerinde çalıştığı bir görev var.',STALE:'Proje değişti. Pencereyi kapatıp son kaydı kontrol et.',AGY_QUOTA:'Google kotası düşük veya doğrulanamadı.',CODEX_BUDGET:'Codex planı veya kredi/kota eşiği kontrolü geçilemedi.',CODEX_MISSING:'Codex uygulaması bulunamadı.',DUO_CHECK:'Kota servisine ulaşılamadı.',BAD_INPUT:'Alanları kontrol et.',AGY_INSTALL:'Antigravity CLI bulunamadı.'};
 function el(tag,cls='',text=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
 function box(cls,...items){const e=el('div',cls);e.append(...items);return e}
 function btn(title,action,cls=''){let b=el('button',cls,title);b.type='button';b.onclick=()=>Promise.resolve().then(action).catch(e=>toast(e.message));return b}
@@ -108,11 +108,11 @@ function card(name){
  const a=el('article',name.toLowerCase()),tasks=(project?.tasks||[]).filter(t=>t.owner===name);
  const active=(project?.sessions||[]).find(s=>s.owner===name&&s.state==='active');
  const focus=tasks.find(t=>t.state==='doing')||tasks.find(t=>t.state==='review')||tasks.find(t=>t.state==='todo'&&!t.blocked);
- const q=quotas[name];
+ const q=quotas[name],qErr=quotas[name+'_err'];
  a.append(box('line',el('strong','badge',name==='Codex'?'◎':'✦'),el('h2','',name),el('small','',name==='Codex'?'GPT-6.3 Astra':'Gemini Neon')),
  el('p','',active?active.ref+' aktif · T'+active.task+' · '+active.branch:focus?states[focus.state]+' · '+focus.title:tasks.some(t=>t.blocked)?'Bağımlılık bekleniyor':'Aktif görev yok'),
  box('row',el('span','',tasks.filter(t=>t.state==='done').length+' / '+tasks.length+' doğrulandı'),project?btn('＋ Görev',()=>addTask(name),'tiny'):''),
- el('small','',q?'Kalan kota · 5 saat %'+q.window+' · Haftalık %'+q.weekly:'Kota sorgulanmadı'));
+ el('small','',q?'Kalan kota · 5 saat %'+q.window+' · Haftalık %'+q.weekly:qErr?(errors[qErr]||qErr):'Kota sorgulanmadı'));
  return a
 }
 const codes={REQ:'Bilgi isteği',READY:'Hazır',BLOCK:'Engel',REVIEW:'İnceleme isteği',DONE:'Tamamlandı'};
@@ -260,7 +260,12 @@ function render(){
 }
 $('#quota').onclick=async e=>{
  const b=e.currentTarget;b.disabled=true;b.textContent='Sorgulanıyor…';
- try{const r=await api({},'duo-quota');quotas={Codex:r.codex,Gemini:r.google};render()}
+ try{
+  const r=await api({},'duo-quota');
+  quotas={Codex:r.codex,Gemini:r.google,Codex_err:r.errors?.codex,Gemini_err:r.errors?.google};
+  render();
+  if(r.errors?.codex||r.errors?.google)toast(errors[r.errors.codex||r.errors.google]||'Kısmi kota yanıtı alındı.');
+ }
  catch(err){quotas={};render();toast(err.message)}
  finally{b.disabled=false;b.textContent='Kotaları kontrol et'}
 };

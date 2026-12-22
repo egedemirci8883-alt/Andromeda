@@ -63,3 +63,12 @@ class Duo(IsolatedAsyncioTestCase):
     def test_no_critic(self):
         with self.assertRaises(Blocked):work.route(dict(text="Rapor hazırla",model="agy",check=True))
 
+    async def test_partial_quota_preserves_available_provider(self):
+        from andromeda.panel import Panel
+        p=Panel(self.root)
+        with patch.object(duo,"availability",AsyncMock(return_value=dict(window=80,weekly=95))),patch.object(duo,"codex_quota",AsyncMock(side_effect=Blocked("CODEX_MISSING"))):
+            out=await p.api("duo-quota",{})
+        self.assertEqual(out["google"],dict(window=80,weekly=95))
+        self.assertIsNone(out["codex"])
+        self.assertEqual(out["errors"]["codex"],"CODEX_MISSING")
+

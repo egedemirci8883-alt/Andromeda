@@ -12,7 +12,7 @@ Ege ile Türkçe konuş. Codex kotası düşükken devam sorumlusu Gemini. Aynı
   - `andromeda/leadership.py` (0.9.4): uydurma skor olmadan %5 kota koruması, en az 3 yerel doğrulama sonucu (doğruluk → ilk denemede başarı → medyan süre), karşılaştırılabilir yayımlanan ölçütler, açık `unverified_default` dönüşümü ve otomatik eş düzey `reviewer` eşleştirmesi.
   - `andromeda/review.py` (0.9.5): `ReviewLedger`, kendi kendini onaylama yasağı (`SELF_REVIEW_FORBIDDEN`), commit SHA sabitleme (`STALE_REVIEW`), kompakt inceleme paketi (`build_review_packet`) ve çapraz onay + test kapılı `controlled_integrate`.
   - `andromeda/studio.py` & `ui/studio.*`: yerel SQLite proje merkezi (görev, bağımlılık, dosya sahipliği, paralel oturumlar, çapraz inceleme, liderlik panosu, iletişim, ortak hafıza — alt süreç/model çağırmaz).
-- Doğrulama: **138 yerel test** geçti (`Andromeda.cmd test`, 6 yeni `test_review.py` ve uçtan uca 0.9.1–0.9.5 geçici Git depo testi dahil) ve `node --check ui/studio.js` geçti.
+- Doğrulama: **139 yerel test** (`Andromeda.cmd test` + `test_duo.py` kısmi kota testi) ve `node --check ui/studio.js` geçti. `bridge.binary()` artık Windows Store `OpenAI.Codex` güncellemelerini `winreg` ile dinamik bulur; canlı kota sorgusu iki sağlayıcı için doğrulandı.
 
 ## Sıradaki aşama · 1.0 hazırlığı
 0.9.1–0.9.5 altyapısı tamamlandı. Kullanıcı devam dediğinde **Andromeda 1.0** için:

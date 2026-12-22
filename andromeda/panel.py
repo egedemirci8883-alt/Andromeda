@@ -216,11 +216,18 @@ class Panel:
             return delegation.dashboard(self.root,data)
         if op=="duo-quota":
             from . import duo
-            try:
-                google,codex=await asyncio.gather(duo.availability(),duo.codex_quota())
-                return dict(google=google,codex=codex,model=duo.MODEL)
-            except (OSError,TimeoutError,ValueError):
-                raise Blocked("DUO_CHECK") from None
+            res=await asyncio.gather(duo.availability(),duo.codex_quota(),return_exceptions=True)
+            out={"google":None,"codex":None,"errors":{},"model":duo.MODEL}
+            for key,val in zip(("google","codex"),res):
+                if isinstance(val,Blocked):
+                    out["errors"][key]=str(val)
+                elif isinstance(val,Exception):
+                    out["errors"][key]="DUO_CHECK"
+                else:
+                    out[key]=val
+            if out["google"] is None and out["codex"] is None:
+                raise Blocked(out["errors"].get("google") or out["errors"].get("codex") or "DUO_CHECK")
+            return out
         if op=="mcp-check":
             from .codex_link import check
             try:

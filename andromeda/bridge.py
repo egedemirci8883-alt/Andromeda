@@ -59,25 +59,57 @@ def collect(ticket,root=STATE):
         return {"state":"approved","reply":row[0]}
 
 
+def _appx_codex_paths(apps_dir):
+    found=[]
+    try:
+        import winreg
+        key_path=r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,key_path) as k:
+            i=0
+            while True:
+                try:
+                    name=winreg.EnumKey(k,i)
+                    i+=1
+                except OSError:
+                    break
+                if not name.startswith("OpenAI.Codex_"):
+                    continue
+                try:
+                    with winreg.OpenKey(k,name) as sk:
+                        root,_=winreg.QueryValueEx(sk,"PackageRootFolder")
+                    exe=Path(root)/"app"/"resources"/"codex.exe"
+                    if (exe.name.lower()=="codex.exe" and exe.is_file() and
+                            exe.resolve().is_relative_to(apps_dir.resolve())):
+                        found.append(exe)
+                except OSError:
+                    continue
+    except (ImportError,OSError):
+        pass
+    return found
+
+
 def binary():
-    candidates=[Path(os.environ.get("ProgramFiles","C:/Program Files"))/"WindowsApps"]
+    apps_dir=Path(os.environ.get("ProgramFiles","C:/Program Files"))/"WindowsApps"
     direct=shutil.which("codex.exe")
     if direct and Path(direct).name.lower()=="codex.exe" and Path(direct).is_file():
         return Path(direct)
-    for folder in candidates:
+    for finder in (
+        lambda: list(apps_dir.glob("OpenAI.Codex_*/app/resources/codex.exe")),
+        lambda: _appx_codex_paths(apps_dir),
+    ):
         try:
-            paths=list(folder.glob("OpenAI.Codex_*/app/resources/codex.exe"))
+            paths=finder()
             if paths:
                 return max(paths,key=lambda f:f.stat().st_mtime)
         except OSError:
             pass
-    path=STATE/"codex_path.txt"
-    if path.is_file():
-        exe=Path(path.read_text(encoding="utf-8-sig").strip())
-        if (exe.name.lower()=="codex.exe" and exe.is_file() and
-                exe.resolve().is_relative_to(candidates[0].resolve()) and
-                exe.parent.parent.parent.name.startswith("OpenAI.Codex_")):
-            return exe
+    for path in (STATE/"codex_path.txt",STATE.parent.parent/"Andromeda"/".state"/"codex_path.txt"):
+        if path.is_file():
+            exe=Path(path.read_text(encoding="utf-8-sig").strip())
+            if (exe.name.lower()=="codex.exe" and exe.is_file() and
+                    exe.resolve().is_relative_to(apps_dir.resolve()) and
+                    exe.parent.parent.parent.name.startswith("OpenAI.Codex_")):
+                return exe
     raise Blocked("CODEX_MISSING")
 
 
