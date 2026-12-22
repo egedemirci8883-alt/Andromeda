@@ -2,6 +2,12 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.2.0 · Doğal dil planlayıcı ve en az tokenlı model seçimi
+
+* **Doğal dil otomatik planlayıcı (`andromeda/planner.py`, `panel.py`, `ui/studio.js`):** Tek bir Türkçe/İngilizce açıklamayla proje, temiz yerel Git deposu, test kapısı, Genel/Proje Ortak Hafıza sözleşmeleri (`G*`/`M*`) ve paralel ayrık dosya sahiplikli Codex + Gemini görevleri en hafif sağlıklı modelle (`gemini-4-hydrogen-medium`) hazırlanıp SHA-256 `digest` onayıyla tek tıkla kurulur.
+* **Zorluk ve alana göre en az tokenlı model yönlendiricisi (`leadership.py`, `orchestrator.py`):** Görev zorluğu (`simple`/`standard`/`complex`) ve alanına göre yeterli en ucuz Gemini modeli (`hydrogen-low`, `neon-low`, `neon-medium`, `neon-high`) veya Codex düşünme seviyesi (`low`/`medium`/`high`) otomatik seçilir; kalan kota `%25` altındaysa otomatik alt kademeye düşülür ve elle seçim seçeneği sunulur.
+* **Görev düzenleme & Windows akıcılığı:** Görevlerde ön koşul (`deps`), zorluk ve model düzenleme, sıradaki görevleri güvenli iptal (`cancel_task`), kart metni satır ayırma düzeltmesi ve Windows CMD pencere yanıp sönmelerini tamamen kapatan gizli alt süreç çalıştırma (`worktree.py`, `planner.py`) eklendi. 60 yerel test geçti.
+
 ## 1.1.0 · Canlı panel orkestrasyonu, token izleme ve Genel Hafıza
 
 * Masaüstü Proje Merkezi’nden doğrudan **Önizle → Onayla → Paralel Çalıştır (Codex ∥ Gemini)** akışı, canlı durum/süre/token izleme ve koşu geçmişi kaydı eklendi (`panel.py`, `orchestrator.py`, `ui/studio.js`).

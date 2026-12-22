@@ -9,13 +9,16 @@ from .leadership import (
     DOMAIN_LABELS,
     domain_board,
     select_leader,
+    select_model_profile,
     validate_benchmark,
+    validate_difficulty,
     validate_domain,
+    validate_model_override,
     validate_outcome,
 )
 from .worktree import branch_name, ensure_safe_path, validate_ownership
 
-STATES = {"todo": ["doing"], "doing": ["review", "todo"], "review": ["done", "doing"], "done": []}
+STATES = {"todo": ["doing"], "doing": ["review", "todo"], "review": ["done", "doing"], "done": [], "cancelled": []}
 TEST_PRESETS = ("unittest", "pytest", "py_compile")
 
 
@@ -47,9 +50,28 @@ def normalize_files(raw):
 def check_ownership(tasks):
     claims = {"Codex": [], "Gemini": []}
     for t in tasks:
-        if t["state"] != "done":
+        if t["state"] not in ("done", "cancelled"):
             claims[t["owner"]].extend(t.get("files", []))
     return validate_ownership(claims)
+
+
+def _check_task_acyclic(tasks):
+    n = len(tasks)
+    vis = [0] * n
+
+    def dfs(i):
+        vis[i] = 1
+        for d in tasks[i].get("deps", []):
+            j = d - 1
+            if vis[j] == 1:
+                raise Blocked("BAD_INPUT")
+            if vis[j] == 0:
+                dfs(j)
+        vis[i] = 2
+
+    for i in range(n):
+        if vis[i] == 0:
+            dfs(i)
 
 
 def _clean_quotas(raw):
@@ -155,6 +177,7 @@ def transact(root, data):
 
         if op == "task":
             domain = validate_domain(data.get("domain", "general"))
+            difficulty = validate_difficulty(data.get("difficulty", "standard"))
             owner = data.get("owner")
             if owner in (None, "auto"):
                 pick = select_leader(
@@ -166,6 +189,7 @@ def transact(root, data):
                     busy_agents={s["owner"] for s in sessions if s["state"] == "active"},
                 )
                 owner = pick["leader"] or "Codex"
+            model_override = validate_model_override(owner, data.get("model_override"))
             deps = data.get("deps", [])
             weight = data.get("weight", 1)
             files = normalize_files(data.get("files", []))
@@ -180,6 +204,8 @@ def transact(root, data):
                     title=value(data, "title", 170),
                     owner=owner,
                     domain=domain,
+                    difficulty=difficulty,
+                    model_override=model_override,
                     criteria=value(data, "criteria", 800),
                     weight=weight,
                     deps=deps,
@@ -202,11 +228,35 @@ def transact(root, data):
                 t["criteria"] = value(data, "criteria", 800)
             if "domain" in data:
                 t["domain"] = validate_domain(data.get("domain"))
+            if "difficulty" in data:
+                t["difficulty"] = validate_difficulty(data.get("difficulty"))
+            if "model_override" in data:
+                t["model_override"] = validate_model_override(t["owner"], data.get("model_override"))
             if "weight" in data:
                 w = data.get("weight")
                 ensure(type(w) is int and 1 <= w <= 10)
                 t["weight"] = w
+            if "deps" in data:
+                deps = data.get("deps")
+                ensure(isinstance(deps, list) and len(deps) <= 30)
+                for d in deps:
+                    ensure(d != t["id"])
+                    dt = task(d)
+                    ensure(dt["state"] != "cancelled")
+                ensure(len(set(deps)) == len(deps))
+                t["deps"] = list(deps)
+                _check_task_acyclic(tasks)
             msg = f"T{t['id']} · Görev güncellendi"
+
+        elif op == "cancel_task":
+            t = task(data.get("task"))
+            ensure(t["state"] == "todo")
+            ensure(
+                not any(t["id"] in x.get("deps", []) and x["state"] != "cancelled" for x in tasks),
+                "DEPENDENCY",
+            )
+            t["state"] = "cancelled"
+            msg = f"T{t['id']} · Görev iptal edildi"
 
         elif op == "archive":
             flag = data.get("archived")
@@ -302,6 +352,7 @@ def transact(root, data):
             t = task(data.get("task"))
             ensure(t["state"] == "todo")
             t["owner"] = "Gemini" if t["owner"] == "Codex" else "Codex"
+            t["model_override"] = ""
             check_ownership(tasks)
             msg = f"T{t['id']} · {t['owner']} sorumluluğuna geçti"
 
@@ -446,6 +497,7 @@ def transact(root, data):
                         "output_tokens": int(t_ag.get("output_tokens") or 0),
                         "total_tokens": int(t_ag.get("total_tokens") or 0),
                         "seconds": float(t_ag.get("seconds") or 0.0),
+                        "model_label": str(t_ag.get("model_label") or ""),
                         "files": list(t_ag.get("files_written") or []),
                     }
             runs.append(
@@ -489,14 +541,24 @@ def transact(root, data):
         for t in tasks:
             t.setdefault("files", [])
             t.setdefault("domain", "general")
+            t.setdefault("difficulty", "standard")
+            t.setdefault("model_override", "")
             t.setdefault("rework", 0)
             t.setdefault("approved_by", "")
-            t["blocked"] = not ready(t)
+            t["blocked"] = False if t["state"] == "cancelled" else (not ready(t))
+            t["model_profile"] = select_model_profile(
+                t["owner"],
+                t["domain"],
+                t["difficulty"],
+                quotas=quotas,
+                override=t["model_override"] or None,
+            )
 
         claims = check_ownership(tasks)
         run_id = f"p{pid}"
-        total = sum(t["weight"] for t in tasks)
-        done = sum(t["weight"] for t in tasks if t["state"] == "done")
+        active_tasks = [t for t in tasks if t["state"] != "cancelled"]
+        total = sum(t["weight"] for t in active_tasks)
+        done = sum(t["weight"] for t in active_tasks if t["state"] == "done")
         leadership = domain_board(
             outcomes=outcomes,
             benchmarks=benchmarks,
@@ -512,8 +574,8 @@ def transact(root, data):
         gemini_total_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("total_tokens", 0) for r in runs)
         gemini_out_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("output_tokens", 0) for r in runs)
         metrics = dict(
-            verified_tasks=sum(1 for t in tasks if t["state"] == "done"),
-            total_tasks=len(tasks),
+            verified_tasks=sum(1 for t in active_tasks if t["state"] == "done"),
+            total_tasks=len(active_tasks),
             outcomes=len(outcomes),
             first_try_rate=round(len(first_try_outcomes) / len(outcomes), 4) if outcomes else None,
             rework_total=sum(t.get("rework", 0) for t in tasks),

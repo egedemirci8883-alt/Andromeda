@@ -21,6 +21,33 @@ from .core import Blocked
 
 AGENTS = ("Codex", "Gemini")
 DOMAINS = ("architecture", "backend", "frontend", "integration", "docs", "general")
+DIFFICULTIES = ("simple", "standard", "complex")
+DIFFICULTY_LABELS = {
+    "simple": "Basit",
+    "standard": "Orta",
+    "complex": "Zor",
+}
+GEMINI_MODELS = (
+    "gemini-4-hydrogen-low",
+    "gemini-4-hydrogen-medium",
+    "gemini-4-neon-low",
+    "gemini-4-neon-medium",
+    "gemini-4-neon-high",
+)
+GEMINI_MODEL_LABELS = {
+    "gemini-4-hydrogen-low": "Gemini Hydrogen (Low)",
+    "gemini-4-hydrogen-medium": "Gemini Hydrogen (Medium)",
+    "gemini-4-neon-low": "Gemini Neon (Low)",
+    "gemini-4-neon-medium": "Gemini Neon (Medium)",
+    "gemini-4-neon-high": "Gemini Neon (High)",
+}
+CODEX_EFFORTS = ("low", "medium", "high")
+CODEX_EFFORT_LABELS = {
+    "low": "Codex (low · en az token)",
+    "medium": "Codex (medium)",
+    "high": "Codex (high)",
+}
+CONSERVE_QUOTA_PCT = 25
 DOMAIN_LABELS = {
     "architecture": "Mimari",
     "backend": "Arka uç",
@@ -55,6 +82,128 @@ def validate_domain(domain: str) -> str:
     if not isinstance(domain, str) or domain not in DOMAINS:
         raise Blocked("BAD_INPUT")
     return domain
+
+
+def validate_difficulty(difficulty: str) -> str:
+    if not isinstance(difficulty, str) or difficulty not in DIFFICULTIES:
+        raise Blocked("BAD_INPUT")
+    return difficulty
+
+
+def validate_model_override(agent: str, override: str | None) -> str:
+    if override is None or override == "" or override == "auto":
+        return ""
+    if not isinstance(override, str):
+        raise Blocked("BAD_INPUT")
+    if agent == "Gemini" and override in GEMINI_MODELS:
+        return override
+    if agent == "Codex" and override in CODEX_EFFORTS:
+        return override
+    raise Blocked("BAD_INPUT")
+
+
+def _min_quota(q: dict | None) -> float | None:
+    if not isinstance(q, dict):
+        return None
+    vals = [float(q[k]) for k in ("window", "weekly") if type(q.get(k)) in (int, float) and not isinstance(q.get(k), bool)]
+    return min(vals) if vals else None
+
+
+def select_model_profile(
+    agent: str,
+    domain: str = "general",
+    difficulty: str = "standard",
+    *,
+    quotas: dict[str, dict] | None = None,
+    override: str | None = None,
+) -> dict:
+    """Pick the lowest-token verified model/effort sufficient for (agent, domain, difficulty)."""
+    if agent not in AGENTS:
+        raise Blocked("BAD_INPUT")
+    validate_domain(domain)
+    validate_difficulty(difficulty)
+    clean_ov = validate_model_override(agent, override)
+    q_min = _min_quota((quotas or {}).get(agent))
+    conserve = q_min is not None and q_min < CONSERVE_QUOTA_PCT
+
+    if clean_ov:
+        if agent == "Gemini":
+            return {
+                "agent": "Gemini",
+                "model": clean_ov,
+                "effort": None,
+                "label": GEMINI_MODEL_LABELS[clean_ov],
+                "auto": False,
+                "quota_downshift": False,
+                "reason": "Kullanıcı tarafından elle seçildi.",
+            }
+        return {
+            "agent": "Codex",
+            "model": "gpt-6.3-astra",
+            "effort": clean_ov,
+            "label": CODEX_EFFORT_LABELS[clean_ov],
+            "auto": False,
+            "quota_downshift": False,
+            "reason": "Kullanıcı tarafından elle seçildi.",
+        }
+
+    quota_downshift = False
+    if agent == "Gemini":
+        if difficulty == "simple" or (domain == "docs" and difficulty != "complex"):
+            model = "gemini-4-hydrogen-low"
+            reason = "Basit/belge görevi için en hafif model seçildi (minimum token)."
+        elif difficulty == "standard":
+            if domain in ("frontend", "general"):
+                model = "gemini-4-neon-low"
+                reason = "Orta zorlukta arayüz/genel görev için düşük düşünme seviyesi seçildi."
+            else:
+                model = "gemini-4-neon-medium"
+                reason = "Orta zorlukta arka uç/entegrasyon görevi için dengeli Neon Medium seçildi."
+            if conserve and model == "gemini-4-neon-medium":
+                model = "gemini-4-neon-low"
+                quota_downshift = True
+                reason = "Gemini kotası %25 altında; kota korumak için Neon Low seçildi."
+        else:
+            if domain in ("architecture", "integration", "backend"):
+                model = "gemini-4-neon-high"
+                reason = "Zor mimari/entegrasyon görevi için Neon High seçildi."
+            else:
+                model = "gemini-4-neon-medium"
+                reason = "Zor görev için dengeli Neon Medium seçildi."
+            if conserve and model == "gemini-4-neon-high":
+                model = "gemini-4-neon-medium"
+                quota_downshift = True
+                reason = "Gemini kotası %25 altında; kota korumak için Neon Medium’a düşürüldü."
+        return {
+            "agent": "Gemini",
+            "model": model,
+            "effort": None,
+            "label": GEMINI_MODEL_LABELS[model],
+            "auto": True,
+            "quota_downshift": quota_downshift,
+            "reason": reason,
+        }
+
+    # Codex: low reasoning already proved high accuracy with lowest token burn on standard jobs
+    if difficulty in ("simple", "standard"):
+        effort = "low"
+        reason = "Basit/orta görevde en az düşünme tokenı için Codex low seçildi."
+    else:
+        effort = "high" if domain in ("architecture", "integration") else "medium"
+        reason = f"Zor {DOMAIN_LABELS[domain].lower()} görevi için Codex {effort} seçildi."
+        if conserve:
+            effort = "low"
+            quota_downshift = True
+            reason = "Codex kotası %25 altında; kota korumak için Codex low’a düşürüldü."
+    return {
+        "agent": "Codex",
+        "model": "gpt-6.3-astra",
+        "effort": effort,
+        "label": CODEX_EFFORT_LABELS[effort],
+        "auto": True,
+        "quota_downshift": quota_downshift,
+        "reason": reason,
+    }
 
 
 def _valid_number(value: object) -> float:

@@ -1,4 +1,4 @@
-"""Andromeda 1.1 local Studio UI backend. Loopback-only, CSRF-protected, consent-gated live orchestration."""
+"""Andromeda 1.2 local Studio UI backend. Loopback-only, CSRF-protected, consent-gated live orchestration & planner."""
 import asyncio
 import hmac
 import json
@@ -42,13 +42,16 @@ async def _read_quotas():
 
 
 class Panel:
-    def __init__(self, root=STATE, port=PORT, runner_map=None):
+    def __init__(self, root=STATE, port=PORT, runner_map=None, planner_runner=None, repos_root=None):
         self.root = root
         self.origin = f"http://127.0.0.1:{port}"
         self.key = secrets.token_urlsafe(32)
         self.last_seen = time.monotonic()
         self.runner_map = runner_map
+        self.planner_runner = planner_runner
+        self.repos_root = repos_root
         self.pending_plan = None
+        self.pending_draft = None
         self.run_task = None
         self.live_run = None
         self._last_context = None
@@ -57,7 +60,7 @@ class Panel:
         return self.run_task is not None and not self.run_task.done()
 
     async def _snapshot_quotas(self):
-        if self.runner_map is not None:
+        if self.runner_map is not None or self.planner_runner is not None:
             return {
                 "google": {"window": 90, "weekly": 90, "low": False},
                 "codex": {"window": 90, "weekly": 90, "low": False},
@@ -260,13 +263,19 @@ class Panel:
             project = loaded.get("project")
             if not project:
                 raise Blocked("NOT_FOUND")
+            quotas = await self._snapshot_quotas()
+            norm_q = {}
+            if quotas.get("codex"):
+                norm_q["Codex"] = quotas["codex"]
+            if quotas.get("google"):
+                norm_q["Gemini"] = quotas["google"]
             plan = await asyncio.to_thread(
                 orchestrator.build_project_plan,
                 project,
                 loaded.get("global_notes", []),
                 task_ids,
+                quotas=norm_q or None,
             )
-            quotas = await self._snapshot_quotas()
             agents_needed = {a["agent"] for a in plan["assignments"]}
             quota_issues = []
             if "Gemini" in agents_needed:
@@ -358,6 +367,42 @@ class Panel:
             self.live_run["agents"][agent]["status"] = "repairing"
             self.run_task = asyncio.create_task(self._execute_repair(self._last_context, target))
             return {"ticket": self.live_run["ticket"], "agent": agent, "status": "REPAIRING"}
+        if op == "plan-draft":
+            from . import planner
+            from .studio import transact
+
+            instruction = data.get("instruction", "")
+            loaded = await asyncio.to_thread(transact, self.root, {"op": "read"})
+            quotas = await self._snapshot_quotas()
+            norm_q = {}
+            if quotas.get("codex"):
+                norm_q["Codex"] = quotas["codex"]
+            if quotas.get("google"):
+                norm_q["Gemini"] = quotas["google"]
+            draft = await asyncio.to_thread(
+                planner.draft_plan,
+                instruction,
+                existing_global_notes=loaded.get("global_notes", []),
+                quotas=norm_q or None,
+                runner=self.planner_runner,
+            )
+            self.pending_draft = draft
+            return draft
+        if op == "plan-apply":
+            from . import planner
+
+            if data.get("confirm") is not True or not self.pending_draft or data.get("digest") != self.pending_draft["digest"]:
+                raise Blocked("CONSENT_REQUIRED")
+            draft = self.pending_draft
+            self.pending_draft = None
+            create_repo = bool(data.get("create_repo", True))
+            return await asyncio.to_thread(
+                planner.apply_plan,
+                self.root,
+                draft,
+                create_repo=create_repo,
+                base_dir=self.repos_root,
+            )
         raise Blocked("NOT_FOUND")
 
     async def handle(self, req):

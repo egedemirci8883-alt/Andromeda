@@ -402,3 +402,28 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     doğrudan birleştirme yasak ve TEST_FAILED durumunda en fazla 1 turlu
     hedefli onarım (REPAIR_LIMIT). 51 yerel test ve node --check ui/studio.js
     geçti. v1.1.0 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.
+
+37  Andromeda 1.2.0 · 22 Aralık 2026 · Doğal dil planlayıcı ve en az tokenlı model seçimi
+    Kullanıcı isteğiyle Andromeda Proje Merkezi'ne doğal Türkçe/İngilizce tek
+    bir cümleden tüm kurulumu üreten otomatik planlayıcı (andromeda/planner.py,
+    panel.py /api/plan-draft ve /api/plan-apply, ui/studio.js) ve görev
+    zorluğu + iş alanına göre en az token harcayan yeterli modeli seçen akıllı
+    yönlendirici (andromeda/leadership.py select_model_profile) eklendi:
+    - Doğal dil planlayıcı en hafif sağlıklı modelle (gemini-4-hydrogen-medium;
+      Gemini kotası %5 altındaysa Codex low) çalışır, ek kredi kullanmaz.
+      Proje adı, hedefi, güvenli yerel Git deposu (init_local_repo, gizli
+      subprocess), test önayarı, Genel/Proje Ortak Hafıza (G*/M*) sözleşmeleri
+      ve ayrık dosya sahiplikli paralel Codex + Gemini görevlerini tek seferde
+      üretip SHA-256 özetiyle (digest) kullanıcı onayına sunar.
+    - En az tokenlı model seçimi: Gemini'de basit/belge görevler
+      gemini-4-hydrogen-low, orta arayüz/genel gemini-4-neon-low, orta arka uç
+      gemini-4-neon-medium, zor mimari/entegrasyon/arka uç gemini-4-neon-high
+      seçilir; Codex'te basit/orta görevler low, zor mimari/entegrasyon high,
+      diğer zor görevler medium seçilir. İlgili sağlayıcının kalan kotası %25
+      altındaysa otomatik bir alt modele/efora düşülür (quota_downshift). Elle
+      model/efor geçersiz kılma (model_override) ve iptal (cancel_task) +
+      ön koşul düzenleme (edit_task deps) eklendi.
+    - Windows CMD pencere yanıp sönmeleri worktree.py ve planner.py'de
+      CREATE_NO_WINDOW + STARTF_USESHOWWINDOW ile kapatıldı.
+    - Doğrulama: 60/60 yerel test (test_planner.py 8/8 dahil) ve node --check
+      ui/studio.js geçti. v1.2.0 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.

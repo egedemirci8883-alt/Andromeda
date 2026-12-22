@@ -22,7 +22,7 @@ from typing import Callable
 
 from . import bridge, duo
 from .core import Blocked
-from .leadership import AGENTS, peer_of
+from .leadership import AGENTS, peer_of, select_model_profile
 from .review import APPROVE, ReviewLedger, build_review_packet, controlled_integrate
 from .sessions import DONE, SessionManager
 from .worktree import (
@@ -98,8 +98,15 @@ def default_codex_runner(prompt: str, *, timeout: int = 240, reasoning_effort: s
     return asyncio.run(bridge.run_codex(prompt, timeout=timeout, reasoning_effort=reasoning_effort))
 
 
-def default_gemini_runner(prompt: str, *, timeout: int = 240, max_len: int = 28000, max_reply: int = 180000) -> dict:
-    return asyncio.run(duo.ask(prompt, timeout=timeout, max_len=max_len, max_reply=max_reply))
+def default_gemini_runner(
+    prompt: str,
+    *,
+    timeout: int = 240,
+    max_len: int = 28000,
+    max_reply: int = 180000,
+    model: str = duo.MODEL,
+) -> dict:
+    return asyncio.run(duo.ask(prompt, timeout=timeout, max_len=max_len, max_reply=max_reply, model=model))
 
 
 def format_shared_memory(global_notes: list[dict], project_notes: list[dict]) -> str:
@@ -138,6 +145,7 @@ def build_project_plan(
     task_ids: list[int],
     *,
     run_id: str | None = None,
+    quotas: dict[str, dict] | None = None,
 ) -> dict:
     """Build a deterministic, previewable, digest-signed parallel run plan from Studio state."""
     if not isinstance(project, dict) or not isinstance(task_ids, list) or not (1 <= len(task_ids) <= 2):
@@ -226,11 +234,20 @@ def build_project_plan(
             "=== END FILE ==="
         )
         prompt = "\n".join(prompt_parts)
+        profile = select_model_profile(
+            owner,
+            t.get("domain", "general"),
+            t.get("difficulty", "standard"),
+            quotas=quotas,
+            override=t.get("model_override") or None,
+        )
         assignments.append({
             "agent": owner,
             "task_id": t["id"],
             "title": t["title"],
             "domain": t.get("domain", "general"),
+            "difficulty": t.get("difficulty", "standard"),
+            "model_profile": profile,
             "files": list(t["files"]),
             "branch": branch_name(rid, owner.lower()),
             "criteria": t["criteria"],
@@ -253,7 +270,7 @@ def build_project_plan(
         },
         "shared_memory": memory_block,
         "assignments": [
-            {k: a[k] for k in ("agent", "task_id", "title", "domain", "files", "branch", "prompt_chars")}
+            {k: a[k] for k in ("agent", "task_id", "title", "domain", "difficulty", "model_profile", "files", "branch", "prompt_chars")}
             for a in assignments
         ],
     }
@@ -327,8 +344,14 @@ def run_coordinated(
 
         def _worker(ctx: dict) -> dict:
             started = time.monotonic()
+            profile = item.get("model_profile") or {}
             try:
-                res = runners[agent](item["prompt"])
+                if runner_map is not None:
+                    res = runners[agent](item["prompt"])
+                elif agent == "Gemini":
+                    res = default_gemini_runner(item["prompt"], model=profile.get("model") or duo.MODEL)
+                else:
+                    res = default_codex_runner(item["prompt"], reasoning_effort=profile.get("effort") or "low")
                 elapsed = round(time.monotonic() - started, 3)
                 bundle = parse_file_bundle(res.get("text", ""), allowed_files=allowed)
                 if require_exact_files and set(bundle.keys()) != expected_set:
@@ -338,6 +361,7 @@ def run_coordinated(
                 tel = {
                     "agent": agent,
                     "task_id": item["task_id"],
+                    "model_label": profile.get("label") or (duo.MODEL if agent == "Gemini" else "Codex (low)"),
                     "seconds": res.get("seconds", elapsed),
                     "wall_seconds": elapsed,
                     "input_tokens": int(res.get("input_tokens") or 0),
