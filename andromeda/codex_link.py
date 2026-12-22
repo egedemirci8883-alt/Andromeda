@@ -33,7 +33,7 @@ async def connection():
     guard=asyncio.Lock()
     async def call(tool,args):
         if tool not in ("andromeda_status","andromeda_task","andromeda_reply","andromeda_cases",
-                        "andromeda_plan","andromeda_component","andromeda_check"):
+                        "andromeda_plan","andromeda_component","andromeda_check","andromeda_batch"):
             raise Blocked("MCP_TOOL")
         async with guard,asyncio.timeout(60):
             result=await rpc("mcpServer/tool/call",dict(threadId=th,server="andromeda",tool=tool,arguments=args))
@@ -51,7 +51,7 @@ async def connection():
             data=await rpc("thread/start",dict(cwd=str(ROOT),sandbox="read-only",ephemeral=True))
             th=data["thread"]["id"]
             state=await call("andromeda_status",{})
-            if state.get("version")!=hybrid.VERSION or not {"cases","plan","component","check"}.issubset(state.get("tools",[])):
+            if state.get("version")!=hybrid.VERSION or not {"cases","plan","component","check","batch"}.issubset(state.get("tools",[])):
                 raise Blocked("MCP_VERSION")
             probe=await call("andromeda_task",dict(text="Test senaryoları yaz",tool="tests",complexity="routine",preview=True))
             if probe.get("owner")!="andromeda" or probe.get("tool")!="tests":
@@ -71,6 +71,10 @@ async def check():
         modules=[dict(name="part",contract="Pure Python function"),
                  dict(name="main",contract="Combine",needs=["part"])]
         batch=await call("andromeda_plan",dict(modules=modules,verified=["part"]))
+        preview=await call("andromeda_batch",dict(modules=[
+            dict(name="measure",entry="size",args=["x"],api="size(x) -> int",contract="size(x) -> int. Count elements.")]))
+        if preview.get("batches")!=[["measure"]]:
+            raise Blocked("MCP_PREVIEW")
         check=await call("andromeda_check",dict(source="def f(x): return x / 2",entry="f",args=["x"],integer=True))
         if batch.get("handoff")!=["main"] or "FLOAT" not in check.get("issues",[]):
             raise Blocked("MCP_PREVIEW")

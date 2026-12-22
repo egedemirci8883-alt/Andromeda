@@ -106,7 +106,7 @@ async function codexPage(){
  probe.id='probeCodex';
  controls.append(state,probe,toggle);
  card.append(controls,el('p','','Kısa metinler yerel Qwen’e, özetler Lightning’e, bağımsız taslaklar Super’a gider. Kritik, çok küçük veya başarısız işler Codex’te kalır. Duraklatmak süren işi kesmez.'),
-   codebox('Codex’e yaz','Sistemin tasarımını sen yap. Örnek test senaryolarını Andromeda’ya hazırlat ve denetle.'));
+   codebox('Codex’e yaz','Kritik kararları sen ver. Paylaşılabilir rutin Python işlevlerini Andromeda ile gruplandır. Bağımlılıkları sınadıktan sonra kalan işleri tek seferde tamamla.'));
  const stats=el('div','wGrid');
  const breakdown=el('div','list'),quality=el('div','list');
  quality.id='moduleQuality';
@@ -131,7 +131,10 @@ async function codexPage(){
    if(signature===last)return;
    last=signature;jobs.replaceChildren();
    const q=data.quality;
+   const groups=data.items.slice(0,20).filter(x=>x.title.startsWith('Modül grubu · '));
+   const planned=groups.reduce((sum,x)=>sum+x.title.split(' · ')[1].split(', ').length,0);
    if(q)quality.replaceChildren(
+    row('cube','Gruplu üretim',groups.length+' grupta '+planned+' işlev istendi · Son 20 çıktı',String(planned)),
     row('code','Bileşen kütüphanesi',q.components.join(' · ')||'Kayıt yok',String(q.components.length)),
     row('spark','Testi geçen model çıktıları',q.repaired+' modül yerelde düzeltilip yeniden sınandı',q.passes+' / '+q.attempts));
    const totals=(...kinds)=>data.metrics.filter(r=>kinds.includes(r.outcome)).reduce((n,r)=>n+r.count,0);

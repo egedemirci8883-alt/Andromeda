@@ -1,8 +1,18 @@
-# Andromeda · Masaüstü 0.6
+# Andromeda · Masaüstü 0.7
 
 Windows üzerinde Türkçe sohbet, Python taslağı ve test arayüzü. Masaüstündeki **Andromeda** simgesini aç. Terminal gerekmez. Arayüz Edge uygulama penceresinde, yalnızca bu bilgisayardaki `127.0.0.1:18766` üzerinde çalışır. Son pencere kapandıktan yaklaşık 30 dakika sonra boşta kalan hizmet durur.
 
 ## Görev ajanı ve Codex
+
+**0.7** sürümü bağımsız Python işlevlerini en fazla üçlü gruplarda toplar. Codex sekmesinde son çıktılardaki grup ve işlev sayıları görünür. Eski tekil görevler aynen çalışır. Gruplu üretim isteğe bağlıdır. [RasatNet ölçümü](RASATNET.md) bu seçeneğin hız ve token kullanımına etkisini gösterir.
+
+Codex, `andromeda_batch` aracına modüllerin `name`, `contract`, `entry`, `args`, `api`, `needs` ve `risk` alanlarını verir. Örnek bir arabirim `size(x) -> int` biçimindedir. Yalnız basit ve saf bir bağımlı işlev için `portable=true` kullanılabilir. Kritik işleri Codex üstlenir.
+
+1. Varsayılan çağrı önce yerel planı gösterir. Paylaşım izni olan bir işte `execute=true` yalnız ilk hazır grubu Super’a gönderir. Yanıtın `names` alanını denenenler listesine ekle.
+2. `sources` kaynaklarını gözden geçir ve güvenilir proje ortamında sına. Sonraki çağrılara tüm denenenleri `attempted`, yalnız başarılı olanları `verified` listesiyle ilet. Başarısız modüller tekrar gönderilmez.
+3. `finish=true` kalan modüllerin sözleşmeleriyle doğrudan ihtiyaç duyulan hazır işlevlerin imzalarını birleştirir. Bu adım yereldir. Codex kalan işleri tamamlayıp bütün projeyi yeniden sınar.
+
+Python tarafında `andromeda.packets.review` güvenilir test koşucusuna modül adı, kaynak ve önceden doğrulanmış kaynakları verir. Koşucu test sayısını ve hata listesini döndürür. Yalnız yeni model çıktıları için `fresh` kullan. MCP sunucusu oluşturulan kodu çalıştırmaz. Özel veri ve erişim anahtarlarını isteklerden uzak tut.
 
 **0.6** sürümünde Codex sekmesi bileşenleri, doğrulanan model çıktılarını ve yerel düzeltmeleri gösterir. Bağlantı testi görev planını ve tamsayı kontrolünü de dener. İşlem sırasında model çağrısı yapılmaz.
 

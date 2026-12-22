@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from mcp.server.mcpserver import MCPServer
 from andromeda.delegation import delegate, reply, status, prepare, submit
-from andromeda import cases, quality
+from andromeda import cases, quality, packets
 from andromeda.core import Blocked
 from andromeda.notice import activity
 
@@ -15,6 +15,32 @@ server=MCPServer("Andromeda",log_level="WARNING")
 def andromeda_status()->dict:
     """Read local delegation availability and supported tasks. No cloud request or access to previous tasks."""
     return status()
+
+
+@server.tool()
+async def andromeda_batch(modules:list[dict],context:str="",verified:list[str]|None=None,
+                          attempted:list[str]|None=None,execute:bool=False,finish:bool=False,ending:str="")->dict:
+    """Stage Python functions. Supply name, contract, entry, args, api, needs, risk for each. Set portable=true only for simple pure adapters. Default local preview. execute=true sends ONE ready batch to NVIDIA only for authorized public/synthetic tasks. Pass all attempted names and only host-tested verified names on subsequent calls. finish=true returns a compact Codex prompt locally. Never execute returned code without review."""
+    try:
+        if finish:
+            return packets.handoff(modules,verified or [],context,ending)
+        stage=packets.stage(modules,verified or [],attempted or [],context)
+        batches=stage.pop("batches")
+        if not execute or not batches:
+            return dict(stage,batches=[b["names"] for b in batches])
+        batch=batches[0]
+        plan=prepare(batch["text"],"python","","routine")
+        plan["packet"]=True
+        plan["title"]="Modül grubu · "+", ".join(batch["names"])
+        result=await submit(plan,indicator=activity)
+        data={k:result.get(k) for k in ("model","tokens","state","cached","reason","ticket")}
+        data.update(names=batch["names"],sources={})
+        if result.get("state")=="done":
+            source=reply(result["ticket"])["files"]["arac.py"]
+            data["sources"]=packets.split(source,[x for x in modules if x["name"] in batch["names"]])
+        return data
+    except Blocked as error:
+        return dict(issue=str(error),next="codex")
 
 
 @server.tool()

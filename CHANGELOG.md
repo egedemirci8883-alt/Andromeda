@@ -2,6 +2,13 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.7.0 · Gruplu üretim ve aşamalı doğrulama
+
+* En fazla üç işlevi birlikte üreten, sonuçları ayrı modüllere bölen isteğe bağlı MCP aracı eklendi.
+* Test edilen bağımlılıkların kullanılabildiği ikinci aşama ve yalnız gerekli arayüzlerle Codex’e toplu devir eklendi.
+* Codex sekmesine grup sayıları ve bağlantı testine yerel grup önizlemesi eklendi.
+* [20 modüllü RasatNet deneyi](RASATNET.md) üç yöntemi aynı kabul ve stres testleriyle karşılaştırıyor.
+
 ## 0.6.0 · Modül planlama ve yerel düzeltme
 
 * Bağımlılık sıralaması, eksik modül ve döngü kontrolü, risk ayrımı ve tek toplu devir eklendi.

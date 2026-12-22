@@ -25,7 +25,7 @@ def enabled(db):
 
 def status(root=STATE):
     with bridge.store(root) as db:
-        return dict(version=hybrid.VERSION,accepting=enabled(db),tools=[*work.TOOLS,"cases","plan","component","check"],
+        return dict(version=hybrid.VERSION,accepting=enabled(db),tools=[*work.TOOLS,"cases","plan","component","check","batch"],
                     complexity=hybrid.LEVELS,max_output=1850,cache_hours=24)
 
 

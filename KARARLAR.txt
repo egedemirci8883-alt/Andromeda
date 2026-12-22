@@ -188,3 +188,28 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     Üç bileşen yeniden kullanıldı. Tek proje sonucu başka projelere
     genellenmeyecek. Model profilleri, kullanıcı hafızası ve izinler korundu.
     Deney dosyaları Andromeda-modul-testi/v06 klasöründe.
+
+22  Andromeda 0.7 · 18 Aralık 2026
+    Python işlerini açıkça seçilen gruplarda, en fazla üç işlevi aynı
+    istekte üreterek işle. Ad ve imza çakışmalarını ayır. Her çıktıyı tek
+    başına doğrula. Yalnızca basit ve paylaşılabilir olarak işaretlenen
+    bağlı işlevleri, gerektirdikleri modüller testi geçtikten sonra devret.
+    Başarısız modülü ikinci kez Super’a gönderme. Kalan işlerin eksiksiz
+    tanımlarını ve kullandıkları hazır arayüzleri bir kez Codex’e ilet.
+    MCP üzerinden model çıktısını çalıştırma. Testleri proje ortamında yap.
+
+23  RasatNet · 18 Aralık 2026
+    Yeni, kurgusal gözlemevi planlama projesi 20 modülden oluşuyor.
+    Önceki projelerden kod alınmadı. Üç yöntem de sıfırdan üretildi.
+    Önceden sabitlenen 1.200 ana testin tamamı her üç yöntemde geçti.
+    Sonradan eklenen 100 gecede yalnız Codex ve 0.7 tam puan aldı.
+    0.6 filtre adlarında kısmi eşleşme nedeniyle 50 gecede hata yaptı.
+    Ayrı kontrol kopyasında yalnız filtre modülü değişince 100/100 geçti.
+    Doğrudan Codex 12.171 token, 31,219 sn. 0.6 için 11.848 Codex ve
+    2.735 Super tokenı, 40,375 sn. 0.7 için 11.471 Codex ve 3.018 Super
+    tokenı, 44,425 sn. Süreler üretim adımlarının toplamıdır.
+    0.7 doğrudan Codex’e göre %5,75 daha az Codex tokenı kullandı.
+    Toplam token %19,05 arttı. %25–40 tasarruf hedefine ulaşılamadı.
+    Gruplu üretim isteğe bağlı kalacak. Hız ve toplam tüketim önemliyse
+    bu tip işlerde doğrudan Codex’i tercih et. Tek koşuyu genelleme.
+    Ham ölçümler ve denetim sonuçları outputs/RasatNet klasöründe.
