@@ -1,0 +1,17 @@
+{
+  "analytics": {
+    "contract": "c66265709dfc226ba23cdd552ebab0fa467cfb186b485938000d695706d5685c",
+    "source": "71aa3d693b82ca5c0019027a167446bbe93672a00e79d1749e7b117089556791",
+    "origin": "PazarLab 0.5"
+  },
+  "exporter": {
+    "contract": "ebcae8a1b8b096e2687d3177e7400737940da537c57afc0e89af9183e4385a32",
+    "source": "40c414cd73b5dae0b0aff3144e295d001a1c5a4746bffdd9379cda7cdf17e04a",
+    "origin": "PazarLab 0.5"
+  },
+  "vatcalc": {
+    "contract": "7350db34bddab2b7a9a54b973de1b4caa46804b2794e0b4ae7bc21c6c1f029bb",
+    "source": "53436f22a894570e1d47ec9e79b5ef98cc83309e476f36d338c67d674aeadf6d",
+    "origin": "PazarLab 0.5"
+  }
+}

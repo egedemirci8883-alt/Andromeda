@@ -6,12 +6,3 @@ __pycache__/
 *.db
 *.log
 *.key
-
-.state/
-*.sqlite*
-*.pem
-*.pfx
-.env*
-*providers.json
-*.zip
-*.local.json

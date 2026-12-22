@@ -4,7 +4,7 @@ import unicodedata
 
 from .core import Blocked
 
-VERSION="0.5"
+VERSION="0.6"
 SENSITIVE=re.compile(r"(?i)(?:[\w.+-]@[\w.-]+\.[a-z]{2,}|(?:[a-z]:[\\/]|/(?:home|users)/)|\bbearer\s+\S+|(?:password|secret|token|api[_ -]?key|parola|şifre)['\"]?\s*[:=]\s*\S+|(?:github_pat_|ghp_|AKIA)[\w-]{8,}|\b\d{11,16}\b)")
 
 
@@ -15,6 +15,8 @@ def normalize(text):
 
 # Policy takes precedence over the requested output type and provider.
 CRITICAL=[
+    (r"\b(kurus\w* (dagit|paylas)|kesirli kalan|kupon indirimi|kargo ucreti|fiyatlandir|tax calculation|monetary allocation|shipping fees?)",
+     "Parasal hesap ve yuvarlama kuralları Codex’te kalır."),
     (r"\b(mimari|architecture|architectural|system design|sistem tasarim|mikro ?servis|dagitik sistem|distributed system|karmasik|complex algorithm|algoritma tasar|algoritmayi optimize)",
      "Mimari ve karmaşık tasarım kararları Codex’te kalır."),
     (r"\b(guvenlik|security|yetkilendir|kimlik dogrula|authentication|authorization|oauth|sifrele|encryption|odeme|payment|erisim izni)",

@@ -2,6 +2,14 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.6.0 · Modül planlama ve yerel düzeltme
+
+* Bağımlılık sıralaması, eksik modül ve döngü kontrolü, risk ayrımı ve tek toplu devir eklendi.
+* Yerel kitaplığın ilk üç kaynağı PazarLab 0.5’ten geliyor. Sözleşme ve kod eşleşmeleri SHA-256 ile kontrol ediliyor.
+* Modül doğrulama işlevleri, tek denemelik tip düzeltmesi, yeniden sınama ve sözleşme bazında başarı sayacı eklendi.
+* Codex sekmesi doğrulama özetini gösteriyor. MCP bağlantı testi planlama ve kayan nokta denetimini de kapsıyor.
+* [PazarLab deneyi](PAZARLAB-06.md) aynı 210 testle birlikte 150 yeni testi kapsıyor.
+
 ## 0.5.0 · Yerel doğrulama ve toplu test
 
 * Codex’in kayıtlı MCP sunucusuna bağlanan istemci durum ve önizleme denetimi yapıyor. Masaüstünde bağlantı testi var.

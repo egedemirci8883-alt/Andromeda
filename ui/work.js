@@ -108,8 +108,10 @@ async function codexPage(){
  card.append(controls,el('p','','Kısa metinler yerel Qwen’e, özetler Lightning’e, bağımsız taslaklar Super’a gider. Kritik, çok küçük veya başarısız işler Codex’te kalır. Duraklatmak süren işi kesmez.'),
    codebox('Codex’e yaz','Sistemin tasarımını sen yap. Örnek test senaryolarını Andromeda’ya hazırlat ve denetle.'));
  const stats=el('div','wGrid');
- const breakdown=el('div','list');
- list.append(card,el('h3','wTitle','Son 24 saat · Görev dağılımı'),stats,breakdown,
+ const breakdown=el('div','list'),quality=el('div','list');
+ quality.id='moduleQuality';
+ list.append(card,el('h3','wTitle','Modül doğrulaması · Tüm zamanlar'),quality,
+  el('h3','wTitle','Son 24 saat · Görev dağılımı'),stats,breakdown,
   el('p','desc','Tokenlar tamamlanan işlerde modellerin bildirdiği toplam kullanımdır. Codex kota tasarrufu ölçülmüyor.'),
   el('h3','wTitle','Son çıktılar'),jobs);
  v.append(list);v.scrollTop=0;
@@ -125,9 +127,13 @@ async function codexPage(){
    else if(['FAILED','BLOCKED','CANCELLED'].includes(data.latest))state.textContent+=' · Son işlem tamamlanamadı';
    card.classList.toggle('accepting',accepting);
    toggle.disabled=false;toggle.replaceChildren(glyph(accepting?'stop':'right'),document.createTextNode(accepting?'Duraklat':'Devam et'));
-   const signature=JSON.stringify([data.items,data.metrics]);
+   const signature=JSON.stringify([data.items,data.metrics,data.quality]);
    if(signature===last)return;
    last=signature;jobs.replaceChildren();
+   const q=data.quality;
+   if(q)quality.replaceChildren(
+    row('code','Bileşen kütüphanesi',q.components.join(' · ')||'Kayıt yok',String(q.components.length)),
+    row('spark','Testi geçen model çıktıları',q.repaired+' modül yerelde düzeltilip yeniden sınandı',q.passes+' / '+q.attempts));
    const totals=(...kinds)=>data.metrics.filter(r=>kinds.includes(r.outcome)).reduce((n,r)=>n+r.count,0);
    stats.replaceChildren(row('spark','Andromeda','Yeni çıktı',String(totals('done'))),row('reload','Tekrar kullanılan','Önbellek veya ortak istek',String(totals('cache','shared'))),
     row('code','Codex’te kalan','Model çağrısı gerekmedi',String(totals('kept'))),row('back','Geri dönen','Tamamlanamayan işler',String(totals('failed'))));

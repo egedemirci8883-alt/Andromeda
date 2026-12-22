@@ -4,7 +4,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from mcp.server.mcpserver import MCPServer
 from andromeda.delegation import delegate, reply, status, prepare, submit
-from andromeda import cases
+from andromeda import cases, quality
 from andromeda.core import Blocked
 from andromeda.notice import activity
 
@@ -15,6 +15,32 @@ server=MCPServer("Andromeda",log_level="WARNING")
 def andromeda_status()->dict:
     """Read local delegation availability and supported tasks. No cloud request or access to previous tasks."""
     return status()
+
+
+@server.tool()
+def andromeda_plan(modules:list[dict],verified:list[str]|None=None)->dict:
+    """Plan Python modules locally. Each item has name, contract, optional needs (module names) and risk (routine/money/critical). Supply verified names after host tests to get one combined handoff. No inference."""
+    try:
+        routes=quality.plan(modules)
+        if verified is not None:
+            return dict(handoff=quality.consolidate(routes,{n:True for n in verified}))
+        return routes
+    except Blocked as error:
+        return dict(issue=str(error))
+
+
+@server.tool()
+def andromeda_component(name:str, contract:str)->dict:
+    """Get an exact, hash-checked bundled component by module name and complete contract. No execution."""
+    source=quality.component(name,contract)
+    return dict(found=source is not None, source=source)
+
+
+@server.tool()
+def andromeda_check(source:str, entry:str, args:list[str], needs:list[str]|None=None, integer:bool=False)->dict:
+    """Local static Python checks for signature, imports and integer arithmetic. No execution. Still run tests in the authorized workspace."""
+    issues=quality.inspect_source(source,entry,args,needs or [],integer)
+    return dict(issues=issues,static_ok=not issues)
 
 
 @server.tool()

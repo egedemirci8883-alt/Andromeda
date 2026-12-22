@@ -26,7 +26,6 @@ class GatewayTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         reg = config()
-        reg.profiles['code'].enabled = True  # Exercise both profiles with the mock transport.
         self.profile = reg.select("local")
         self.digest = self.profile.digest
         self.loaded = []

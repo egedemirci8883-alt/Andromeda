@@ -9,9 +9,9 @@
     },
     "code": {
       "provider": "ollama",
-      "model": "andromeda-code:4b",
-      "digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
-      "enabled": false
+      "model": "ege-code-local:4b",
+      "digest": "981f94d151f52b039b39c829f0a483aada46700e08d31b464fab0455603949ec",
+      "enabled": true
     },
     "super": {
       "provider": "nvidia",

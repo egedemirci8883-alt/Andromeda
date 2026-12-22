@@ -6,7 +6,7 @@ import json
 import sqlite3
 import secrets
 import time
-from . import bridge, work, hybrid
+from . import bridge, work, hybrid, quality
 from .core import Blocked, Job, STATE, exclusive, history
 
 _active={}
@@ -25,7 +25,7 @@ def enabled(db):
 
 def status(root=STATE):
     with bridge.store(root) as db:
-        return dict(version=hybrid.VERSION,accepting=enabled(db),tools=[*work.TOOLS,"cases"],
+        return dict(version=hybrid.VERSION,accepting=enabled(db),tools=[*work.TOOLS,"cases","plan","component","check"],
                     complexity=hybrid.LEVELS,max_output=1850,cache_hours=24)
 
 
@@ -68,7 +68,8 @@ def dashboard(root,changes):
     current=next((e["status"] for e in events if e["id"] not in ids),None)
     if events and (events[0]["id"] in ids or time.time()-events[0]["at"]>60):
         current=None
-    return dict(accepting=accepting,latest=current,metrics=totals,items=sorted(items,key=lambda i:i["at"],reverse=True)[:20])
+    return dict(accepting=accepting,latest=current,metrics=totals,quality=quality.summary(root),
+                items=sorted(items,key=lambda i:i["at"],reverse=True)[:20])
 
 
 def brief(data,ticket,hit):

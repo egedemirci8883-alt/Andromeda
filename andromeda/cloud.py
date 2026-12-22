@@ -17,6 +17,15 @@ CLOUD = {"super":"nvidia/nemotron-3.5-super-vl-120b-a12b",
 
 def credential():
     key=os.environ.get("NVIDIA_API_KEY","").strip()
+    if not key:
+        try:
+            source=Path.home()/".cline/data/settings/providers.json"
+            s=json.loads(source.read_bytes())["providers"]["openai-compatible"]["settings"]
+            if s["baseUrl"].rstrip("/")!=BASE:
+                raise Blocked("NVIDIA_KEY")
+            key=s["apiKey"].strip()
+        except (AttributeError,ValueError,TypeError,KeyError,OSError):
+            raise Blocked("NVIDIA_KEY") from None
     if not key.startswith("nvapi-") or not key.isascii() or any(i.isspace() for i in key):
         raise Blocked("NVIDIA_KEY")
     return key
