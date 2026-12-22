@@ -4,7 +4,7 @@ import unicodedata
 
 from .core import Blocked
 
-VERSION="0.9.3"
+VERSION="0.9.4"
 SENSITIVE=re.compile(r"(?i)(?:[\w.+-]@[\w.-]+\.[a-z]{2,}|(?:[a-z]:[\\/]|/(?:home|users)/)|\bbearer\s+\S+|(?:password|secret|token|api[_ -]?key|parola|şifre)['\"]?\s*[:=]\s*\S+|(?:github_pat_|ghp_|AKIA)[\w-]{8,}|\b\d{11,16}\b)")
 
 

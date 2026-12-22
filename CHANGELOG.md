@@ -2,6 +2,12 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 0.9.4 · Alana göre dönüşümlü liderlik
+
+* `andromeda/leadership.py` eklendi: uydurma skor olmadan %5 altı kota koruması, ajan başına en az 3 yerel doğrulama sonucuna dayalı sıralama (doğruluk, ilk denemede başarı, medyan süre), açık kaynaklı karşılaştırılabilir yayımlanan ölçütler ve veri yoksa açık `unverified_default` dönüşümü + eş düzey inceleyici (`reviewer`) eşleştirmesi.
+* Proje merkezine (`andromeda/studio.py`, `ui/studio.*`) görev iş alanı (`domain`), ölçüt kaydı (`benchmark`), yeniden çalışma (`rework`) takibi ve **Alana göre liderlik** panosu eklendi.
+* `Andromeda.pyw` başlatıcısındaki sabit `0.9.1` sürüm denetimi dinamik `VERSION` kontrolüne geçirildi. 132 yerel test geçti.
+
 ## 0.9.3 · Paralel oturumlar
 
 * `andromeda/sessions.py` eklendi: SQLite `BEGIN IMMEDIATE` kilitli paralel oturum yöneticisi (`SessionManager`), Codex ve Gemini için aynı çalışmada eşzamanlı izole worktree oturumları, ajan başına tek aktif kiralama (`AGENT_BUSY`), kalp atışı, kirli dosyaları koruyan kira kurtarma (`LEASE_EXPIRED`) ve hata/ihlal yalıtımlı eşzamanlı koşucu (`run_parallel`).

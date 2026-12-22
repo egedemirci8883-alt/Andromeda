@@ -4,6 +4,14 @@ import json
 import sqlite3
 import time
 from .core import Blocked
+from .leadership import (
+    DOMAIN_LABELS,
+    domain_board,
+    select_leader,
+    validate_benchmark,
+    validate_domain,
+    validate_outcome,
+)
 from .worktree import branch_name, ensure_safe_path, validate_ownership
 
 STATES={"todo":["doing"],"doing":["review","todo"],"review":["done","doing"],"done":[]}
@@ -61,13 +69,23 @@ def transact(root,data):
         tasks=p["tasks"]
         mailbox=p.setdefault("messages",[])
         sessions=p.setdefault("sessions",[])
+        benchmarks=p.setdefault("benchmarks",[])
+        outcomes=p.setdefault("outcomes",[])
         def task(n):
             ensure(type(n) is int and 1<=n<=len(tasks))
             return tasks[n-1]
         def ready(t):
             return all(task(d)["state"]=="done" for d in t["deps"])
         if op=="task":
+            domain=validate_domain(data.get("domain","general"))
             owner=data.get("owner")
+            if owner in (None,"auto"):
+                pick=select_leader(
+                    domain,outcomes=outcomes,benchmarks=benchmarks,
+                    recent_leaders=[t["owner"] for t in tasks[-6:]],
+                    busy_agents={s["owner"] for s in sessions if s["state"]=="active"},
+                )
+                owner=pick["leader"] or "Codex"
             deps=data.get("deps",[])
             weight=data.get("weight",1)
             files=normalize_files(data.get("files",[]))
@@ -75,10 +93,10 @@ def transact(root,data):
             ensure(isinstance(deps,list) and len(deps)<=30 and len(tasks)<500)
             for d in deps:task(d)
             ensure(len(set(deps))==len(deps))
-            tasks.append(dict(id=len(tasks)+1,title=value(data,"title",170),owner=owner,
-                criteria=value(data,"criteria",800),weight=weight,deps=deps,files=files,state="todo",proof=""))
+            tasks.append(dict(id=len(tasks)+1,title=value(data,"title",170),owner=owner,domain=domain,
+                criteria=value(data,"criteria",800),weight=weight,deps=deps,files=files,state="todo",proof="",rework=0))
             check_ownership(tasks)
-            msg=f"T{len(tasks)} · {owner} görevi eklendi"
+            msg=f"T{len(tasks)} · {owner} ({DOMAIN_LABELS[domain]}) görevi eklendi"
         elif op=="move":
             t=task(data.get("task"))
             state=data.get("state")
@@ -88,12 +106,24 @@ def transact(root,data):
                 ensure(not any(x["owner"]==t["owner"] and x["state"]=="doing" for x in tasks),"BUSY")
             if state=="done":t["proof"]=value(data,"proof",500)
             prev_state=t["state"]
+            if prev_state=="review" and state=="doing":
+                t["rework"]=t.get("rework",0)+1
             t["state"]=state
             if prev_state=="doing" and state in ("review","todo"):
                 for s in sessions:
                     if s["task"]==t["id"] and s["state"]=="active":
                         s["state"]="review" if state=="review" else "paused"
                         s["ended_at"]=int(time.time())
+            if state=="done" and len(outcomes)<1000:
+                entry=validate_outcome(dict(
+                    domain=t.get("domain","general"),
+                    agent=t["owner"],
+                    passed=True,
+                    first_try_ok=(t.get("rework",0)==0),
+                    duration_s=data.get("duration_s"),
+                    task=t["id"],
+                ))
+                outcomes.append({**entry,"id":len(outcomes)+1,"at":int(time.time())})
             msg=f"T{t['id']} · {t['owner']} · "+dict(todo="Sıraya alındı",doing="Üzerinde çalışılıyor",
                 review="İncelemeye alındı",done="Doğrulama kaydedildi")[state]
         elif op=="note":
@@ -176,6 +206,24 @@ def transact(root,data):
                 t["state"]="review" if outcome=="review" else "todo"
             label=dict(review="incelemeye alındı",paused="duraklatıldı",failed="hata ile kapandı")[outcome]
             msg=f"{s['ref']} · {s['owner']} oturumu {label} · T{t['id']}"
+        elif op=="benchmark":
+            entry=validate_benchmark(data)
+            ensure(len(benchmarks)<100)
+            benchmarks.append({**entry,"id":len(benchmarks)+1,"at":int(time.time())})
+            msg=f"{DOMAIN_LABELS[entry['domain']]} · Yayımlanan ölçüt eklendi ({entry['source']})"
+        elif op=="outcome":
+            entry=validate_outcome(dict(
+                domain=data.get("domain","general"),
+                agent=data.get("agent"),
+                passed=data.get("passed"),
+                first_try_ok=data.get("first_try_ok"),
+                duration_s=data.get("duration_s"),
+                task=data.get("task"),
+            ))
+            if entry["task"] is not None:task(entry["task"])
+            ensure(len(outcomes)<1000)
+            outcomes.append({**entry,"id":len(outcomes)+1,"at":int(time.time())})
+            msg=f"{DOMAIN_LABELS[entry['domain']]} · {entry['agent']} yerel sonuç kaydedildi"
         else:ensure(op in ("create","read"))
         if op!="read":
             rev+=1
@@ -184,11 +232,19 @@ def transact(root,data):
         projects=[dict(id=k,name=n) for k,n in db.execute("SELECT id,json_extract(body,'$.name') FROM projects ORDER BY id DESC")]
         for t in tasks:
             t.setdefault("files",[])
+            t.setdefault("domain","general")
+            t.setdefault("rework",0)
             t["blocked"]=not ready(t)
         claims=check_ownership(tasks)
         run_id=f"p{pid}"
         total=sum(t["weight"] for t in tasks)
         done=sum(t["weight"] for t in tasks if t["state"]=="done")
+        leadership=domain_board(
+            outcomes=outcomes,
+            benchmarks=benchmarks,
+            recent_leaders=[t["owner"] for t in tasks[-6:]],
+            busy_agents={s["owner"] for s in sessions if s["state"]=="active"},
+        )
         p.update(
             id=pid,rev=rev,total=total,done=done,progress=100*done//total if total else 0,
             worktree=dict(
@@ -200,6 +256,7 @@ def transact(root,data):
                 ),
                 claims=claims,
             ),
+            leadership=leadership,
         )
         return dict(projects=projects,project=p)
 

@@ -1,4 +1,6 @@
-# Andromeda · Masaüstü 0.9.3
+# Andromeda · Masaüstü 0.9.4
+
+**0.9.4** ile alana göre dönüşümlü liderlik (`andromeda/leadership.py`) ve proje merkezinde **Alana göre liderlik** panosu eklendi. Uydurma skor kullanılmaz; lider seçimi %5 kota korumasına, ajan başına en az 3 yerel doğrulama sonucuna (doğruluk, ilk denemede başarı, medyan süre) ve açık kaynaklı karşılaştırılabilir yayımlanan ölçütlere dayanır. Ölçüm yoksa karar açıkça `Doğrulanmadı · varsayılan` olarak gösterilir ve diğer mühendis otomatik çapraz inceleyici eşleştirilir. `Andromeda.pyw` sürümü dinamik kontrol eder.
 
 **0.9.3** ile yerel paralel oturum koordinatörü (`andromeda/sessions.py`) ve proje merkezinde **Paralel oturumlar** paneli eklendi. Codex ve Gemini aynı çalışmada kendi izole Git çalışma ağaçlarında eşzamanlı oturum açabilir; ajan başına tek aktif kiralama (`AGENT_BUSY`) ve oturumlar arası ayrık dosya sahipliği SQLite `BEGIN IMMEDIATE` kilidiyle korunur. Süresi dolan oturumlar kirli çalışma dosyalarına dokunmadan kurtarılır (`LEASE_EXPIRED`); oturum kapanışı doğrulama kanıtı yerine geçmez.
 

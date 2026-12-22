@@ -320,3 +320,21 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     (session_start/session_end); oturum kapanışı görev doğrulaması sayılmaz.
     Gerçek eşzamanlı iş parçacığı ve geçici Git depo testleri dahil 126 yerel
     test ve node --check ui/studio.js geçti. Ek ücretli çağrı yapılmadı.
+
+33  GitHub sürüm arşivi, başlatıcı düzeltmesi ve Andromeda 0.9.4 · 22 Aralık 2026
+    Kullanıcı kararıyla yeni önemli sürümler için yerelde fazladan ZIP yedeği
+    üretilmeyecek; eski arşivler korunacak, her önemli sürüm gizlilik
+    taramasından geçirilip Türkçe sürüm notlarıyla GitHub'a (v0.9.3, v0.9.4)
+    kaydedilecek. Yalnız bu projeyle ilgili dosyalara dokunulacak.
+    Andromeda.pyw içindeki sabit "0.9.1" sürüm denetimi andromeda.hybrid.VERSION
+    ile dinamikleştirildi (sürüm artışında açılmama hatası giderildi) ve Windows
+    Arama çubuğundan doğrudan son sürümün açılması için Başlat Menüsü kısayolu
+    (Start Menu\Programs\Andromeda.lnk -> Andromeda-0.9\Andromeda.pyw) eklendi.
+    0.9.4 alana göre dönüşümlü liderlik (andromeda/leadership.py) eklendi:
+    uydurma skor yok; %5 altı kota koruması, ajan başına en az 3 yerel doğrulama
+    sonucu (doğruluk, ilk denemede başarı, medyan süre), açık kaynaklı
+    karşılaştırılabilir yayımlanan ölçütler ve veri yoksa açık "doğrulanmadı /
+    varsayılan" etiketiyle adil dönüşüm uygulanır. Lider dışındaki ajan otomatik
+    olarak çapraz inceleyici (reviewer) eşleştirilir. Studio paneli alan,
+    ölçüt kaydı ve rework takibini (review->doing) destekler. 132 yerel test ve
+    node --check ui/studio.js geçti.

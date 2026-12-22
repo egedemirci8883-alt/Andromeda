@@ -46,14 +46,37 @@ function checks(title,list,key){
  fields.append(el('h4','',title));
  for(const [id,name] of list){const l=el('label'),c=el('input');c.type='checkbox';c.name=key;c.value=id;l.append(c,name);fields.append(l)}
 }
+const domains={architecture:'Mimari',backend:'Arka uç',frontend:'Arayüz',integration:'Entegrasyon',docs:'Belge',general:'Genel'};
+const basisLabels={local_history:'Yerel veri',published_benchmark:'Yayımlanan ölçüt',unverified_default:'Doğrulanmadı · varsayılan',quota_guard:'Kota koruması',blocked:'Engellendi'};
 function addTask(owner){
  modal('Yeni görev',()=>{
-  field('Görev','title');field('Sorumlu','owner','select',0,agents.map(x=>[x,x])).value=owner||agents[0];
+  field('Görev','title');
+  const dom=field('İş alanı','domain','select',0,Object.entries(domains));
+  const own=field('Sorumlu','owner','select',0,agents.map(x=>[x,x]));
+  const hint=el('small','');fields.append(hint);
+  const syncLeader=()=>{
+   const rec=project.leadership?.[dom.value];
+   if(!owner&&rec?.leader)own.value=rec.leader;
+   hint.textContent=rec?('Önerilen lider: '+(rec.leader||'Yok')+' · '+(basisLabels[rec.basis]||rec.basis)+' — '+rec.reason):'';
+  };
+  if(owner)own.value=owner;
+  dom.onchange=syncLeader;syncLeader();
   field('Kabul koşulu','criteria','textarea',800);
   const w=field('İş ağırlığı (1–10)','weight');w.type='number';w.min=1;w.max=10;w.value=1;
   const fl=field('Dosya sahipliği (isteğe bağlı, satır veya virgülle)','files','textarea',2000);fl.required=false;fl.placeholder='andromeda/worktree.py, tests/test_worktree.py';
   checks('ÖN KOŞULLAR',project.tasks.map(t=>[t.id,'T'+t.id+' · '+t.title]),'deps')
  },f=>change('task',{...Object.fromEntries(f),weight:Number(f.get('weight')),deps:f.getAll('deps').map(Number),files:parseFiles(f.get('files'))}))
+}
+function addBenchmark(){
+ modal('Karşılaştırılabilir yayımlanan ölçüt',()=>{
+  field('İş alanı','domain','select',0,Object.entries(domains));
+  field('Kaynak (rapor / test adı)','source','input',180);
+  field('Ölçüt adı','metric','input',120);
+  const dt=field('Tarih (YYYY-AA-GG)','date','input',10);dt.placeholder='2026-12-22';
+  const cs=field('Codex skoru','codex','input',20);cs.type='number';cs.step='any';
+  const gs=field('Gemini skoru','gemini','input',20);gs.type='number';gs.step='any';
+  fields.append(el('small','','Yalnız iki modelin aynı test ve metrikte karşılaştırılabilir yayımlanmış sonuçlarını gir. Uydurma skor ekleme.'));
+ },f=>change('benchmark',{domain:f.get('domain'),source:f.get('source'),metric:f.get('metric'),date:f.get('date'),codex:Number(f.get('codex')),gemini:Number(f.get('gemini')),comparable:true,higher_is_better:true}))
 }
 function editFiles(t){
  modal('Dosya sahipliği · T'+t.id,()=>{
@@ -69,7 +92,8 @@ function brief(t){
   const update=()=>{
    const ids=new FormData($('form')).getAll('memory');
    const br=project.worktree?.branches?.[t.owner.toLowerCase()];
-   const parts=['T'+t.id+' '+t.title,'Kabul: '+t.criteria];
+   const peer=t.owner==='Codex'?'Gemini':'Codex';
+   const parts=['T'+t.id+' '+t.title,'Alan: '+(domains[t.domain]||t.domain||'Genel')+' · İnceleyici: '+peer,'Kabul: '+t.criteria];
    if(br)parts.push('Dal: '+br);
    if(t.files?.length)parts.push('Dosyalar: '+t.files.join(', '));
    parts.push(...t.deps.map(d=>'T'+d+' '+project.tasks[d-1].proof),...project.notes.filter(n=>ids.includes(n.ref)).map(n=>n.ref+' '+n.text));
@@ -93,7 +117,7 @@ function card(name){
 }
 const codes={REQ:'Bilgi isteği',READY:'Hazır',BLOCK:'Engel',REVIEW:'İnceleme isteği',DONE:'Tamamlandı'};
 const sessionStates={active:'Aktif',review:'İncelemede',paused:'Duraklatıldı',failed:'Hata'};
-Object.assign(errors,{WIRE_INVALID:'Mesaj biçimini ve boşlukları kontrol et. En fazla 8 kayıt seç.',WIRE_REF:'Bu projede böyle bir kayıt yok.',WIRE_DUP:'Aynı mesaj zaten bekliyor.',BAD_PATH:'Geçersiz dosya yolu. Göreli yol kullan (örn. andromeda/wire.py).',PRIVATE_PATH:'Özel veya gizli dosyalar (.state, .env, .db, .key) sahipliğe eklenemez.',FILE_OWNERSHIP_CONFLICT:'Aynı dosya veya klasör iki sorumluya birden atanamaz.',SESSION_CLOSED:'Bu oturum zaten kapatıldı.'});
+Object.assign(errors,{WIRE_INVALID:'Mesaj biçimini ve boşlukları kontrol et. En fazla 8 kayıt seç.',WIRE_REF:'Bu projede böyle bir kayıt yok.',WIRE_DUP:'Aynı mesaj zaten bekliyor.',BAD_PATH:'Geçersiz dosya yolu. Göreli yol kullan (örn. andromeda/wire.py).',PRIVATE_PATH:'Özel veya gizli dosyalar (.state, .env, .db, .key) sahipliğe eklenemez.',FILE_OWNERSHIP_CONFLICT:'Aynı dosya veya klasör iki sorumluya birden atanamaz.',SESSION_CLOSED:'Bu oturum zaten kapatıldı.',BAD_BENCHMARK:'Geçerli kaynak, metrik, YYYY-AA-GG tarihi ve sayısal Codex/Gemini skorları gir.'});
 function parseFiles(raw){return (raw||'').split(/[\r\n,]+/).map(s=>s.trim()).filter(Boolean)}
 function message(t){
  modal('Kısa mesaj · T'+t.id,()=>{
@@ -132,6 +156,18 @@ function endSession(s,outcome){
   fields.append(el('small','','Yerel oturum kaydı kapanır. Görev doğrulama kanıtı olmadan tamamlandı sayılmaz.'));
  },f=>change('session_end',{session:s.id,outcome,note:f.get('note')||''}),'Kaydet')
 }
+function leadershipBox(p){
+ const board=p.leadership;if(!board)return '';
+ const b=box('box',box('row',el('h2','','Alana göre liderlik'),btn('＋ Ölçüt',addBenchmark,'tiny')));
+ for(const [key,rec] of Object.entries(board)){
+  const r=box('item',
+   box('row',el('small','tag',(domains[key]||key)+' → '+(rec.leader||'Yok')),el('small',rec.verified?'good':'hold',basisLabels[rec.basis]||rec.basis)),
+   el('p','',rec.reason+(rec.reviewer?' İnceleyici: '+rec.reviewer+'.':''))
+  );
+  b.append(r)
+ }
+ return b
+}
 function sessionsBox(p){
  const all=p.sessions||[],active=all.filter(s=>s.state==='active');
  const b=box('box',box('row',el('h2','','Paralel oturumlar'),el('small',active.length?'good':'tag',active.length+' aktif')));
@@ -160,7 +196,7 @@ function worktreeBox(p){
  return b
 }
 function item(t){
- const b=box('item',box('row',el('small','','T'+t.id+' · '+t.owner+' · '+t.weight+' puan'),el('small',t.blocked?'hold':t.state==='done'?'good':'tag',t.blocked?'Bekliyor':states[t.state])),el('h3','',t.title),el('p','',t.criteria));
+ const b=box('item',box('row',el('small','','T'+t.id+' · '+t.owner+' · '+(domains[t.domain]||'Genel')+' · '+t.weight+' puan'),el('small',t.blocked?'hold':t.state==='done'?'good':'tag',t.blocked?'Bekliyor':states[t.state])),el('h3','',t.title),el('p','',t.criteria));
  if(t.files?.length)b.append(el('small','','Dosyalar · '+t.files.join(', ')));
  if(t.deps.length)b.append(el('small','','Ön koşul · '+t.deps.map(x=>'T'+x).join(', ')));
  const line=box('line'),move=state=>change('move',{task:t.id,state});
@@ -196,7 +232,7 @@ function render(){
  for(const n of [...p.notes].reverse())notes.append(box('item',el('small','tag',n.ref+' · '+n.kind),el('p','',n.text)));
  const events=box('box',el('h2','','Son hareketler'));
  for(const e of p.events.slice(0,12))events.append(box('item',el('small','',new Date(e.at*1000).toLocaleString('tr-TR')),el('p','',e.text)));
- v.append(box('lower',tasks,box('',sessionsBox(p),worktreeBox(p),inbox(p),notes,events)))
+ v.append(box('lower',tasks,box('',sessionsBox(p),leadershipBox(p),worktreeBox(p),inbox(p),notes,events)))
 }
 $('#quota').onclick=async e=>{
  const b=e.currentTarget;b.disabled=true;b.textContent='Sorgulanıyor…';

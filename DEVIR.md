@@ -1,17 +1,18 @@
-# Andromeda · 22 Aralık 2026 · Antigravity (0.9.3)
+# Andromeda · 22 Aralık 2026 · Antigravity (0.9.4)
 
-Ege ile Türkçe konuş. Codex kotası düşükken devam sorumlusu Gemini. Aynı işi iki modele tekrar yaptırma. Bu dosya yerel projenin giriş noktası. Her çalışma sonunda yapılanı, testleri ve sıradaki işi buraya, kalıcı kararları KARARLAR.txt sonuna ekle. Sohbet geçmişini varsayma.
+Ege ile Türkçe konuş. Codex kotası düşükken devam sorumlusu Gemini. Aynı işi iki modele tekrar yaptırma. Bu dosya yerel projenin giriş noktası. Her çalışma sonunda yapılanı, testleri ve sıradaki işi buraya, kalıcı kararları KARARLAR.txt sonuna ekle. Sohbet geçmişini varsayma. Yalnız bu projeyle ilgili dosyalara dokun.
 
 ## Durum
-- Etkin Windows proje klasörü Andromeda-0.9, sürüm 0.9.3, Python 3.12, yerel port 18769. Kardeş Andromeda klasöründeki 0.8, 18766 portu ve eski arşivler (`Andromeda-0.9.1.zip`, `Andromeda-0.9.2.zip` dahil) korundu. `.state`, kişisel ayarlar, erişim bilgileri, Ollama modelleri ve Open WebUI hafızasına dokunulmadı.
-- Yayın durumu: Kullanıcı onayıyla `v0.9.2` gizlilik taramasından geçirilen `outputs/GitHub/Andromeda` deposundan `egedemirci8883-alt/Andromeda` (main + tag `v0.9.2` + Türkçe release notları) olarak yayımlandı. `0.9.3` henüz yerelde; kullanıcı istemeden GitHub'a push edilmeyecek.
-- Masaüstü Andromeda 0.9 kısayolu `Andromeda.pyw` ile açılır. `andromeda/studio.py` ve `ui/studio.*` proje, görev, bağımlılık, kabul koşulu, doğrulama, ortak hafıza, kısa mesaj protokolü (`andromeda/wire.py`), görev bazlı dosya sahipliği, deterministik worktree dal planı ve yerel paralel oturum takibini (`session_start`/`session_end`) yönetiyor. `studio.py` alt süreç veya model çağırmaz.
-- `andromeda/worktree.py` (0.9.2): tam Git kök doğrulaması, özel dosya engeli, tek sahip kuralı, kirli çalışma alanı koruması, ayrı `codex`/`gemini`/`integration` çalışma ağaçları ve test kapılı entegrasyon.
-- `andromeda/sessions.py` (0.9.3): SQLite `BEGIN IMMEDIATE` kilitli `SessionManager` — aynı çalışmada Codex ve Gemini eşzamanlı paralel oturumları, ajan başına tek aktif kiralama (`AGENT_BUSY`), oturumlar arası ayrık dosya sahipliği, kalp atışı ve kirli dosyaları koruyan kira kurtarma (`LEASE_EXPIRED`), eşzamanlı iş parçacığı koşucusu (`run_parallel`), hata/ihlal yalıtımı ve isteğe bağlı test kapılı entegrasyon.
-- Doğrulama: **126 yerel test** geçti (`Andromeda.cmd test`, 7 yeni `test_sessions.py` ve 10 `test_worktree.py` testi dahil) ve `node --check ui/studio.js` geçti. Önceki RasatNet 1300/1300 sonucu 0.8'e aittir; önceki deneyleri yeniden üretme.
+- Etkin Windows proje klasörü `Andromeda-0.9`, sürüm **0.9.4**, Python 3.12, yerel port `18769`. Kardeş `Andromeda` (0.8), `18766` portu ve mevcut eski ZIP arşivleri korunur; kullanıcı kararıyla yeni sürümlerde yerelde ek ZIP biriktirilmez, her önemli sürüm temizlenip Türkçe notlarla GitHub'a (`egedemirci8883-alt/Andromeda`) kaydedilir (`v0.9.2`, `v0.9.3` ve `v0.9.4` yayımlandı). `.state`, kişisel ayarlar, erişim bilgileri, Ollama modelleri ve Open WebUI hafızasına dokunulmaz.
+- Başlatıcı: `Andromeda.pyw` artık `andromeda.hybrid.VERSION` değerini dinamik denetler; Windows Başlat Menüsü kısayolu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Andromeda.lnk`) doğrudan `Andromeda-0.9\Andromeda.pyw` açar (Windows Arama'da "Andromeda" ile her zaman son sürüm).
+- `andromeda/studio.py` ve `ui/studio.*`: proje, görev (alan, dosya sahipliği, yeniden çalışma/rework), bağımlılık, kabul koşulu, doğrulama, ortak hafıza, kısa mesaj protokolü (`wire.py`), worktree dal özeti, yerel paralel oturumlar (`session_start`/`session_end`) ve alana göre liderlik panosunu yönetir (`studio.py` alt süreç veya model çağırmaz).
+- `andromeda/worktree.py` (0.9.2): yerel Git kök doğrulaması, özel dosya koruması, tek sahip kuralı, kirli alan koruması, ayrı `codex`/`gemini`/`integration` çalışma ağaçları ve test kapılı entegrasyon.
+- `andromeda/sessions.py` (0.9.3): SQLite `BEGIN IMMEDIATE` kilitli `SessionManager`, eşzamanlı Codex/Gemini oturumları, kalp atışı, kirli dosyaları koruyan `LEASE_EXPIRED` kurtarma ve hata/ihlal yalıtımlı `run_parallel`.
+- `andromeda/leadership.py` (0.9.4): uydurma skor olmadan %5 kota koruması, en az 3 yerel doğrulama sonucu (doğruluk -> ilk denemede başarı -> medyan süre), açık kaynaklı karşılaştırılabilir yayımlanan ölçütler ve aksi halde açık `unverified_default` dönüşümü + otomatik eş düzey `reviewer` eşleştirmesi.
+- Doğrulama: **132 yerel test** geçti (`Andromeda.cmd test`, 6 yeni `test_leadership.py` testi dahil) ve `node --check ui/studio.js` geçti.
 
-## Sıradaki aşama · 0.9.4
-Kullanıcı devam dediğinde **0.9.4 · Alana göre dönüşümlü liderlik** katmanını geliştir; ardından **0.9.5 · Çapraz inceleme ve kontrollü entegrasyon**.
-- 0.9.4 lider seçimi yalnızca karşılaştırılabilir yayımlanmış ölçütler ve doğrulanmış yerel proje sonuçlarıyla (ilk denemede başarı, doğruluk, süre, kalan kota) yapılacak. Uydurma skor kullanma; ölçüm yoksa açıkça "doğrulanmadı / varsayılan" olarak işaretle.
-- Mevcut abonelikler dışında harcama istemiyoruz. Google ek kredileri kapalı tut, ücretli API, otomatik ödeme ve alternatif sağlayıcı kullanma. Kota veya izin belirsizse yerel işlemlerle sınırlı kal. Yalnız gerekli dosyaları oku. Kısa durum bildirimleri, görev kimlikleri ve değişiklik farkları kullan. Proje bilgilerini gereksiz yere dışarı gönderme.
+## Sıradaki aşama · 0.9.5
+Kullanıcı devam dediğinde **0.9.5 · Çapraz inceleme ve kontrollü entegrasyon** katmanını geliştir (ardından 1.0 birleşik doğrulama).
+- 0.9.5'te 0.9.4'ün atadığı eş düzey inceleyici (`reviewer != owner`) için yapılandırılmış çapraz inceleme kaydı (kabul koşulu + değişiklik özeti + onay/düzeltme kararı), inceleme onayı ve geçen test kapısı olmadan `integration` dalına birleştirme engeli ve geçici Git deposunda uçtan uca `worktree + sessions + leadership + cross-review + controlled integration` testleri eklenecek.
+- Ana dala doğrudan birleştirme, otomatik ücretli çağrı, ek kredi veya kullanıcı onaysız dış servis kapalı kalacak. Yalnız gerekli dosyaları oku; kısa durum bildirimleri, görev kimlikleri ve değişiklik farkları kullan.
 

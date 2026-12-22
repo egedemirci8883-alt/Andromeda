@@ -31,10 +31,11 @@ def launch(address):
 
 def ready(address):
     import httpx
+    from andromeda.hybrid import VERSION
     with httpx.Client(trust_env=False,timeout=1.5) as c:
         try:
             r=c.get(address+"/ready")
-            if r.status_code!=200 or r.json().get("app")!="andromeda-panel" or r.json().get("version")!="0.9.1":
+            if r.status_code!=200 or r.json().get("app")!="andromeda-panel" or r.json().get("version")!=VERSION:
                 raise RuntimeError("Port occupied")
             for path in ("/studio.html","/studio.js","/studio.css","/","/panel.js","/work.js","/style.css"):
                 if c.get(address+path).status_code!=200:
