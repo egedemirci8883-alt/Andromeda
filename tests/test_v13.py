@@ -74,3 +74,4 @@ class Integrity(TestCase):
             self.assertEqual(p["metrics"]["outcomes"],1)
             step("move",task=1,state="done",proof="ok")
             self.assertEqual(p["metrics"]["outcomes"],1)
+

@@ -8,9 +8,12 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / ".state"
 
 SENSITIVE = re.compile(
-    r"(?i)(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:[a-z]:[\\/]|/(?:home|users)/)|\bbearer\s+\S+"
-    r"|(?:password|secret|token|api[_ -]?key|parola|şifre)['\"]?\s*[:=]\s*\S+"
-    r"|(?:github_pat_|ghp_|AKIA|nvapi-)[\w-]{6,}|\b\d{11,16}\b)"
+    r"(?i)(?:[\w.+-]+@(?!example\.(?:com|org|net)\b|local\.invalid\b|test\.local\b)[\w.-]+\.[a-z]{2,}"
+    r"|(?:(?<![A-Za-z0-9_])[A-Za-z]:\\(?![nrtbf\"'\\])[^\s\"'<>|]{2,}|(?<![A-Za-z0-9_])/(?:home|users)/[A-Za-z0-9_.-]+/)"
+    r"|\bbearer\s+[A-Za-z0-9._\-]{8,}"
+    r"|\b(?:password|secret|token|api[_ -]?key|parola|şifre)['\"]?\s*(?::\s*(?!(?:str|int|bytes|bool|float|None|Any|Optional|Union|dict|list)\b)|=\s*(?!(?:(?:None|False|True|0)\b|\"\"|'')))[^\s,)\]}]+"
+    r"|(?:github_pat_|ghp_|AKIA[0-9A-Z]{12,}|nvapi-)[\w-]{6,}"
+    r"|\b(?:\d{4}[-\s]){3}\d{4}\b)"
 )
 PRIVATE = re.compile(
     r"(?i)(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[a-zA-Z0-9]{20,}|AIza[0-9A-Za-z\-_]{20,})"

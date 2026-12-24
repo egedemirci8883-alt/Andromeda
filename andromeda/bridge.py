@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -105,12 +106,25 @@ async def execute(args: list[str], folder: str | Path, stdin: bytes, timeout: in
             await proc.wait()
 
 
+@contextmanager
+def _safe_tempdir(prefix: str = "andromeda-codex-"):
+    """Non-recursive temp dir cleanup avoiding Python 3.12.0 Windows RecursionError."""
+    path = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield path
+    finally:
+        try:
+            shutil.rmtree(path, ignore_errors=True)
+        except Exception:
+            pass
+
+
 async def run_codex(prompt: str, *, timeout: int = 240, reasoning_effort: str = "low") -> dict:
     """Run one bounded, ephemeral, read-only Codex CLI turn and return exact usage."""
     if not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt:
         raise Blocked("BAD_INPUT")
     started = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="andromeda-codex-", ignore_cleanup_errors=True) as folder:
+    with _safe_tempdir(prefix="andromeda-codex-") as folder:
         args = [
             "-a", "never",
             "exec",

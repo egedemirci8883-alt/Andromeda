@@ -2,6 +2,12 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.4.0 · Birleşik mimari, hata düzeltmeleri ve Hızlı/Derin mod
+
+* **Hızlı Mod vs Derin İnceleme (`orchestrator.py`, `panel.py`, `leadership.py`):** Varsayılan Hızlı Mod (sıfır ek inceleme tokenı) veya kritik işler için düşük tokenlı modelle (`gemini-4-hydrogen-medium`/`low`, `Codex low`) Derin İnceleme seçimi eklendi; önizlemede karşı inceleyici kotası (`REVIEWER_QUOTA`) önceden denetlenir.
+* **Kritik hata düzeltmeleri:** `SENSITIVE` gizlilik filtresindeki kod/JSON/sayı yanlış alarmları giderildi (`core.py`); Python 3.12.0 Windows `TemporaryDirectory` `RecursionError` hatası `_safe_tempdir` ile çözüldü (`duo.py`, `bridge.py`); paralel birbirini `import` eden dallar için birleşik test kapısı (`integrate_pair_atomic`), onarım `focus`/kardeş dosya düzeltmesi, 2. onarım `TEST_FAILED` desteği ve panel `BUSY` yarışı kapatıldı.
+* **Günlük kullanım ve çoklu dil:** Mevcut projeye doğal dil ile görev ekleme (`planner.py mode='append'`), **Farkı gör**, **Klasörü aç**, test kapılı ve onaylı **`main`’e aktar**, **Verilog / Node.js / Dil bağımsız** test önayarları, `M*` düzenle/sil, tam Türkçe hata sözlüğü, inceleyici token görünürlüğü, sadeleştirilmiş görev kartları ve 1.4 MCP araçları eklendi. 75 yerel test geçti.
+
 ## 1.3.0 · Karşılıklı kod incelemesi
 
 Gerçek inceleme, şartlı devir, ölçülen görev geçmişi, iki onaylı onarım ve [RotaCold karşılaştırması](ROTACOLD-13.md).

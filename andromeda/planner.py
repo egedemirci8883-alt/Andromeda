@@ -1,10 +1,12 @@
-"""Natural-language project planner and safe one-click Git workspace initializer (Andromeda 1.2).
+"""Natural-language project planner and safe one-click Git workspace initializer (Andromeda 1.4).
 
-Turns a plain Turkish/English user prompt into a structured, previewable Studio plan:
-- Project name, goal, clean Git repo name, and test preset
-- Global shared memory rules (G*) and project interface contract notes (M*)
-- Parallel, disjoint-file-ownership Codex & Gemini tasks with minimum-token model profiles
-Uses the cheapest healthy model (gemini-4-hydrogen-medium by default, zero extra credits).
+Supports TWO modes:
+- mode='new': Create a brand-new Studio project, clean local Git repo, test preset,
+  Global/Project shared memory (G*/M*), and parallel disjoint-file Codex & Gemini tasks.
+- mode='append': Extend an EXISTING Studio project with new non-overlapping tasks and
+  shared contract notes without duplicating the project or overwriting the repo.
+
+Uses the lightest healthy model (gemini-4-hydrogen-medium by default, zero extra credits).
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ DEFAULT_REPOS_ROOT = Path.home() / ".gemini" / "antigravity" / "scratch"
 PLANNER_MODEL = "gemini-4-hydrogen-medium"
 _REPO_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,48}$")
 _PKG_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
+_PYTHON_PRESETS = frozenset({"unittest", "pytest", "py_compile"})
 
 
 def _extract_json(raw: str) -> dict:
@@ -58,7 +61,7 @@ def _extract_json(raw: str) -> dict:
 
 def _check_acyclic(tasks: list[dict]) -> None:
     n = len(tasks)
-    state = [0] * n  # 0=unvisited, 1=visiting, 2=done
+    state = [0] * n
 
     def dfs(i: int) -> None:
         state[i] = 1
@@ -75,29 +78,43 @@ def _check_acyclic(tasks: list[dict]) -> None:
             dfs(idx)
 
 
-def parse_plan_json(raw_text: str, *, quotas: dict[str, dict] | None = None) -> dict:
-    """Strictly validate and normalize a planner JSON response."""
+def parse_plan_json(
+    raw_text: str,
+    *,
+    quotas: dict[str, dict] | None = None,
+    existing_project: dict | None = None,
+) -> dict:
+    """Strictly validate and normalize a planner JSON response (new or append mode)."""
     obj = _extract_json(raw_text)
+    append_mode = isinstance(existing_project, dict)
 
-    name = str(obj.get("project_name") or "").strip()
-    goal = str(obj.get("goal") or "").strip()
-    if not name or len(name) > 75 or "\0" in name:
-        raise Blocked("BAD_PLAN_JSON")
-    if not goal or len(goal) > 3500 or "\0" in goal:
-        raise Blocked("BAD_PLAN_JSON")
+    if append_mode:
+        name = existing_project["name"]
+        goal = existing_project["goal"]
+        repo_name = Path((existing_project.get("runner") or {}).get("repo_path") or name).name
+        package_name = ""
+        test_preset = (existing_project.get("runner") or {}).get("test_preset", "unittest")
+        if test_preset not in TEST_PRESETS:
+            test_preset = "unittest"
+    else:
+        name = str(obj.get("project_name") or "").strip()
+        goal = str(obj.get("goal") or "").strip()
+        if not name or len(name) > 75 or "\0" in name:
+            raise Blocked("BAD_PLAN_JSON")
+        if not goal or len(goal) > 3500 or "\0" in goal:
+            raise Blocked("BAD_PLAN_JSON")
 
-    repo_name = str(obj.get("repo_name") or "").strip()
-    if not _REPO_NAME_RE.fullmatch(repo_name):
-        # Sanitize a clean ASCII repo folder name from project_name
-        slug = re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_-")[:40]
-        repo_name = slug if _REPO_NAME_RE.fullmatch(slug) else "AndromedaProje"
+        repo_name = str(obj.get("repo_name") or "").strip()
+        if not _REPO_NAME_RE.fullmatch(repo_name):
+            slug = re.sub(r"[^A-Za-z0-9_-]+", "_", name).strip("_-")[:40]
+            repo_name = slug if _REPO_NAME_RE.fullmatch(slug) else "AndromedaProje"
 
-    pkg_raw = str(obj.get("package_name") or "").strip().lower()
-    package_name = pkg_raw if _PKG_NAME_RE.fullmatch(pkg_raw) else ""
+        pkg_raw = str(obj.get("package_name") or "").strip().lower()
+        package_name = pkg_raw if _PKG_NAME_RE.fullmatch(pkg_raw) else ""
 
-    test_preset = str(obj.get("test_preset") or "unittest").strip()
-    if test_preset not in TEST_PRESETS:
-        test_preset = "unittest"
+        test_preset = str(obj.get("test_preset") or "unittest").strip()
+        if test_preset not in TEST_PRESETS:
+            test_preset = "unittest"
 
     def _clean_notes(raw_list, allowed_kinds, limit):
         if raw_list is None:
@@ -125,6 +142,11 @@ def parse_plan_json(raw_text: str, *, quotas: dict[str, dict] | None = None) -> 
 
     tasks: list[dict] = []
     claims: dict[str, list[str]] = {"Codex": [], "Gemini": []}
+    if append_mode:
+        for et in existing_project.get("tasks", []):
+            if et.get("state") not in ("done", "cancelled"):
+                claims[et["owner"]].extend(et.get("files", []))
+
     for idx, t in enumerate(raw_tasks, start=1):
         if not isinstance(t, dict):
             raise Blocked("BAD_PLAN_JSON")
@@ -184,6 +206,9 @@ def parse_plan_json(raw_text: str, *, quotas: dict[str, dict] | None = None) -> 
     _check_acyclic(tasks)
 
     plan_core = {
+        "mode": "append" if append_mode else "new",
+        "target_project_id": existing_project["id"] if append_mode else None,
+        "target_project_rev": existing_project["rev"] if append_mode else None,
         "project_name": name,
         "goal": goal,
         "repo_name": repo_name,
@@ -199,26 +224,50 @@ def parse_plan_json(raw_text: str, *, quotas: dict[str, dict] | None = None) -> 
     return {**plan_core, "digest": digest}
 
 
-def build_planner_prompt(instruction: str, *, existing_global_notes: list[dict] | None = None) -> str:
+def build_planner_prompt(
+    instruction: str,
+    *,
+    existing_global_notes: list[dict] | None = None,
+    existing_project: dict | None = None,
+) -> str:
     g_lines = ""
     if existing_global_notes:
         g_lines = "EXISTING GLOBAL RULES (do not repeat them in global_notes):\n" + "\n".join(
             f"- {n.get('ref','G?')}: {n.get('text','')}" for n in existing_global_notes[:20]
         ) + "\n\n"
+
+    p_lines = ""
+    if isinstance(existing_project, dict):
+        active_claims = []
+        for t in existing_project.get("tasks", []):
+            if t.get("state") not in ("done", "cancelled"):
+                active_claims.append(f"  - T{t['id']} ({t['owner']}): {', '.join(t.get('files', []))}")
+        notes_txt = "\n".join(f"  - {n.get('ref','M?')}: {n.get('text','')}" for n in existing_project.get("notes", [])[:20])
+        p_lines = (
+            f"MODE: APPEND TO EXISTING PROJECT '{existing_project['name']}'\n"
+            f"EXISTING GOAL: {existing_project['goal']}\n"
+            + (f"EXISTING PROJECT NOTES:\n{notes_txt}\n" if notes_txt else "")
+            + ("ACTIVE OWNED FILES (NEVER assign another agent's file to the opposite agent):\n" + "\n".join(active_claims) + "\n" if active_claims else "")
+            + "Generate ONLY the NEW tasks and any NEW project_notes needed for the user's follow-up request.\n\n"
+        )
+
+    presets_str = "|".join(TEST_PRESETS)
     return (
         "You are Andromeda's project planner. Convert the user's Turkish/English request into ONE strict JSON object.\n"
         "RULES:\n"
         "1. Output ONLY valid JSON (no prose outside JSON).\n"
-        "2. Split the work into 2 to 6 clean tasks shared between 'Gemini' and 'Codex'.\n"
+        "2. Split the work into 1 to 6 clean tasks shared between 'Gemini' and 'Codex'.\n"
         "3. Every task MUST have disjoint relative file paths (no file or folder overlap between Codex and Gemini, no private files like .env/.state/*.db).\n"
         "4. Put a complete, exact shared interface contract in project_notes (kind='Sözleşme') so Codex and Gemini can work IN PARALLEL with deps: [] whenever possible!\n"
         "5. Assign each task an honest difficulty ('simple', 'standard', or 'complex') and domain ('architecture','backend','frontend','integration','docs','general') so Andromeda picks the lowest-token sufficient model.\n"
-        "6. Only add global_notes if the user explicitly stated a permanent cross-project rule.\n"
-        "7. Write project_name, goal, notes, task titles, and criteria in Turkish.\n\n"
+        f"6. Pick the most appropriate test_preset from: {presets_str} (use 'verilog' for Verilog/SystemVerilog HDL, 'node_test' for Node.js/JS, 'unittest'/'pytest'/'py_compile' for Python, 'none' for HTML/CSS/docs/other).\n"
+        "7. Only add global_notes if the user explicitly stated a permanent cross-project rule.\n"
+        "8. Write project_name, goal, notes, task titles, and criteria in Turkish.\n\n"
         + g_lines
+        + p_lines
         + "JSON SCHEMA:\n"
         '{"project_name":"str<=75","goal":"str","repo_name":"AsciiFolderName","package_name":"lowercase_pkg_or_empty",'
-        '"test_preset":"unittest|pytest|py_compile",'
+        f'"test_preset":"{presets_str}",'
         '"global_notes":[{"kind":"Kural|Karar|Sözleşme","text":"..."}],'
         '"project_notes":[{"kind":"Sözleşme|Karar|Not","text":"..."}],'
         '"tasks":[{"title":"...","owner":"Gemini|Codex","domain":"backend","difficulty":"simple|standard|complex",'
@@ -231,12 +280,17 @@ def draft_plan(
     instruction: str,
     *,
     existing_global_notes: list[dict] | None = None,
+    existing_project: dict | None = None,
     quotas: dict[str, dict] | None = None,
     runner: Callable[[str], dict] | None = None,
 ) -> dict:
     """Generate a validated, previewable plan from natural language using the lightest healthy model."""
     duo.validate(instruction, max_len=4000)
-    prompt = build_planner_prompt(instruction, existing_global_notes=existing_global_notes)
+    prompt = build_planner_prompt(
+        instruction,
+        existing_global_notes=existing_global_notes,
+        existing_project=existing_project,
+    )
 
     if runner is not None:
         raw = runner(prompt)
@@ -245,13 +299,13 @@ def draft_plan(
         g_q = (quotas or {}).get("Gemini")
         g_low = isinstance(g_q, dict) and min(g_q.get("window", 100), g_q.get("weekly", 100)) < 5
         if not g_low:
-            raw = asyncio.run(duo.ask(prompt, timeout=120, max_len=12000, max_reply=40000, model=PLANNER_MODEL))
+            raw = asyncio.run(duo.ask(prompt, timeout=120, max_len=16000, max_reply=40000, model=PLANNER_MODEL))
             planner_used = PLANNER_MODEL
         else:
             raw = asyncio.run(bridge.run_codex(prompt, timeout=120, reasoning_effort="low"))
             planner_used = "Codex (low)"
 
-    plan = parse_plan_json(raw.get("text", ""), quotas=quotas)
+    plan = parse_plan_json(raw.get("text", ""), quotas=quotas, existing_project=existing_project)
     plan["planner"] = {
         "model": planner_used,
         "input_tokens": int(raw.get("input_tokens") or 0),
@@ -266,6 +320,7 @@ def init_local_repo(
     repo_name: str,
     *,
     package_name: str = "",
+    test_preset: str = "unittest",
     base_dir: str | Path | None = None,
 ) -> str:
     """Safely create a clean local Git repository with initial commit (no CMD popups)."""
@@ -278,7 +333,6 @@ def init_local_repo(
         raise Blocked("BAD_PATH")
 
     if repo.exists():
-        # Reuse if it is already a clean exact Git root
         try:
             info = inspect_repo(repo)
             if info["dirty"]:
@@ -291,26 +345,31 @@ def init_local_repo(
                 raise Blocked("REPO_EXISTS") from None
 
     repo.mkdir(parents=True, exist_ok=True)
-    (repo / ".gitignore").write_text(".state/\n__pycache__/\n*.pyc\n.env*\n*.db\n*.log\n*.key\n", encoding="utf-8", newline="\n")
-    (repo / "tests").mkdir(exist_ok=True)
-    (repo / "tests" / "__init__.py").write_text("", encoding="utf-8")
+    (repo / ".gitignore").write_text(".state/\n__pycache__/\n*.pyc\n.env*\n*.db\n*.log\n*.key\n*.vvp\n", encoding="utf-8", newline="\n")
+    staged = [".gitignore"]
 
-    staged = [".gitignore", "tests/__init__.py"]
-    if package_name and _PKG_NAME_RE.fullmatch(package_name):
-        (repo / package_name).mkdir(exist_ok=True)
-        (repo / package_name / "__init__.py").write_text(f'"""{repo_name} paketi."""\n', encoding="utf-8", newline="\n")
-        (repo / "tests" / "test_smoke.py").write_text(
-            "import importlib, pathlib, unittest\n\n"
-            "class SmokeTests(unittest.TestCase):\n"
-            f"    def test_{package_name}_imports(self):\n"
-            f"        pkg = pathlib.Path(__file__).resolve().parents[1] / {package_name!r}\n"
-            "        for f in sorted(pkg.glob('*.py')):\n"
-            "            if f.name != '__init__.py':\n"
-            f"                importlib.import_module(f'{package_name}.{{f.stem}}')\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        staged.extend([f"{package_name}/__init__.py", "tests/test_smoke.py"])
+    if test_preset in _PYTHON_PRESETS:
+        (repo / "tests").mkdir(exist_ok=True)
+        (repo / "tests" / "__init__.py").write_text("", encoding="utf-8")
+        staged.append("tests/__init__.py")
+        if package_name and _PKG_NAME_RE.fullmatch(package_name):
+            (repo / package_name).mkdir(exist_ok=True)
+            (repo / package_name / "__init__.py").write_text(f'"""{repo_name} paketi."""\n', encoding="utf-8", newline="\n")
+            (repo / "tests" / "test_smoke.py").write_text(
+                "import importlib, pathlib, unittest\n\n"
+                "class SmokeTests(unittest.TestCase):\n"
+                f"    def test_{package_name}_imports(self):\n"
+                f"        pkg = pathlib.Path(__file__).resolve().parents[1] / {package_name!r}\n"
+                "        for f in sorted(pkg.glob('*.py')):\n"
+                "            if f.name != '__init__.py':\n"
+                f"                importlib.import_module(f'{package_name}.{{f.stem}}')\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            staged.extend([f"{package_name}/__init__.py", "tests/test_smoke.py"])
+    else:
+        (repo / "README.md").write_text(f"# {repo_name}\n", encoding="utf-8", newline="\n")
+        staged.append("README.md")
 
     kw = dict(
         cwd=str(repo),
@@ -341,7 +400,7 @@ def apply_plan(
     create_repo: bool = True,
     base_dir: str | Path | None = None,
 ) -> dict:
-    """Persist a confirmed draft plan into Studio (global notes, project, notes, repo, tasks)."""
+    """Persist a confirmed draft plan into Studio (either creating a new project or appending to existing)."""
     root = Path(state_root)
     cur = transact(root, {"op": "read"})
     existing_globals = {g["text"].strip().casefold() for g in cur.get("global_notes", [])}
@@ -350,34 +409,46 @@ def apply_plan(
             transact(root, {"op": "global_note", "kind": gn["kind"], "text": gn["text"]})
             existing_globals.add(gn["text"].strip().casefold())
 
-    repo_path = ""
-    if create_repo:
-        repo_path = init_local_repo(
-            plan["repo_name"],
-            package_name=plan.get("package_name", ""),
-            base_dir=base_dir,
-        )
-
-    created = transact(root, {"op": "create", "name": plan["project_name"], "goal": plan["goal"]})
-    p = created["project"]
-    p = transact(
-        root,
-        {
-            "op": "configure_run",
-            "id": p["id"],
-            "rev": p["rev"],
-            "repo_path": repo_path,
-            "test_preset": plan.get("test_preset", "unittest"),
-        },
-    )["project"]
-
-    for pn in plan.get("project_notes", []):
+    if plan.get("mode") == "append" and plan.get("target_project_id"):
+        loaded = transact(root, {"op": "read", "id": plan["target_project_id"]})
+        p = loaded.get("project")
+        if not p:
+            raise Blocked("NOT_FOUND")
+        if plan.get("target_project_rev") is not None and p["rev"] != plan["target_project_rev"]:
+            raise Blocked("STALE")
+        offset = len(p.get("tasks", []))
+    else:
+        repo_path = ""
+        if create_repo:
+            repo_path = init_local_repo(
+                plan["repo_name"],
+                package_name=plan.get("package_name", ""),
+                test_preset=plan.get("test_preset", "unittest"),
+                base_dir=base_dir,
+            )
+        created = transact(root, {"op": "create", "name": plan["project_name"], "goal": plan["goal"]})
+        p = created["project"]
         p = transact(
             root,
-            {"op": "note", "id": p["id"], "rev": p["rev"], "kind": pn["kind"], "text": pn["text"]},
+            {
+                "op": "configure_run",
+                "id": p["id"],
+                "rev": p["rev"],
+                "repo_path": repo_path,
+                "test_preset": plan.get("test_preset", "unittest"),
+            },
         )["project"]
+        offset = 0
 
-    # Create tasks without deps first if out-of-order, then apply exact deps
+    existing_pnotes = {n["text"].strip().casefold() for n in p.get("notes", [])}
+    for pn in plan.get("project_notes", []):
+        if pn["text"].strip().casefold() not in existing_pnotes:
+            p = transact(
+                root,
+                {"op": "note", "id": p["id"], "rev": p["rev"], "kind": pn["kind"], "text": pn["text"]},
+            )["project"]
+            existing_pnotes.add(pn["text"].strip().casefold())
+
     for t in plan.get("tasks", []):
         p = transact(
             root,
@@ -391,18 +462,23 @@ def apply_plan(
                 "title": t["title"],
                 "criteria": t["criteria"],
                 "weight": t["weight"],
-                "deps": [d for d in t.get("deps", []) if d < t["id"]],
+                "deps": [offset + d for d in t.get("deps", []) if d < t["id"]],
                 "files": t["files"],
             },
         )["project"]
 
-    # Apply any forward deps if present via edit_task
     for t in plan.get("tasks", []):
         forward = [d for d in t.get("deps", []) if d > t["id"]]
         if forward:
             p = transact(
                 root,
-                {"op": "edit_task", "id": p["id"], "rev": p["rev"], "task": t["id"], "deps": t["deps"]},
+                {
+                    "op": "edit_task",
+                    "id": p["id"],
+                    "rev": p["rev"],
+                    "task": offset + t["id"],
+                    "deps": [offset + d for d in t["deps"]],
+                },
             )["project"]
 
     return transact(root, {"op": "read", "id": p["id"]})

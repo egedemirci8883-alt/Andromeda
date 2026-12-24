@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -633,6 +635,272 @@ def integrate_branch(
         "conflicts": [],
         "test_passed": True,
         "returncode": 0,
+        "output_tail": tail,
+        "commit": new_sha,
+    }
+
+
+def inspect_branch_diff(
+    repo_path: str | Path,
+    branch: str,
+    base_ref: str | None = None,
+    *,
+    max_chars: int = 40000,
+) -> dict:
+    """Read-only summary of files and unified diff between base_ref and an Andromeda branch."""
+    info = inspect_repo(repo_path)
+    root = Path(info["root"])
+    if not isinstance(branch, str) or not branch.startswith("andromeda/") or not _branch_exists(root, branch):
+        raise Blocked("BRANCH_NOT_FOUND")
+    base = base_ref or info["branch"] or "HEAD"
+    mb_res = _git(root, "merge-base", base, branch)
+    if mb_res.returncode != 0 or not mb_res.stdout.strip():
+        raise Blocked("GIT_NO_MERGE_BASE")
+    merge_base = mb_res.stdout.strip()
+    head_sha = _git(root, "rev-parse", "--short", branch).stdout.strip()
+    already = _git(root, "merge-base", "--is-ancestor", branch, base).returncode == 0
+    names_res = _git(root, "diff", "--name-only", f"{merge_base}..{branch}")
+    files = [p for p in names_res.stdout.splitlines() if p]
+    stat_res = _git(root, "diff", "--stat", f"{merge_base}..{branch}")
+    diff_res = _git(root, "diff", "--unified=2", f"{merge_base}..{branch}")
+    raw_diff = diff_res.stdout or ""
+    truncated = len(raw_diff) > max_chars
+    return {
+        "repo_root": str(root),
+        "base_branch": base,
+        "branch": branch,
+        "commit": head_sha,
+        "already_merged": already,
+        "files": files,
+        "stat": stat_res.stdout.strip(),
+        "diff": raw_diff[:max_chars],
+        "truncated": truncated,
+    }
+
+
+def integrate_pair_atomic(
+    integration_wt: str | Path,
+    branches: list[tuple[str, list[str] | None]],
+    test_cmd: list[str] | tuple[str, ...],
+    *,
+    base_branch: str | None = None,
+    timeout: int = 60,
+) -> dict:
+    """Test two mutually dependent approved branches together before committing onto integration."""
+    root = _ensure_exact_repo_root(integration_wt)
+    if len(branches) != 2:
+        raise Blocked("BAD_INPUT")
+    sym = _git(root, "symbolic-ref", "--short", "HEAD")
+    if sym.returncode != 0 or not sym.stdout.strip():
+        raise Blocked("DETACHED_HEAD")
+    target_branch = sym.stdout.strip()
+    if target_branch in PROTECTED_BRANCHES or (base_branch and target_branch == base_branch):
+        raise Blocked("PROTECTED_BRANCH")
+    if _merge_in_progress(root) or _worktree_is_dirty(root):
+        raise Blocked("DIRTY_WORKTREE")
+
+    # Validate ownership & private files upfront for both branches
+    all_files: dict[str, list[str]] = {}
+    for br, allowed in branches:
+        if not _branch_exists(root, br):
+            raise Blocked("BRANCH_NOT_FOUND")
+        mb = _git(root, "merge-base", "HEAD", br)
+        if mb.returncode != 0 or not mb.stdout.strip():
+            raise Blocked("GIT_NO_MERGE_BASE")
+        d = _git(root, "diff", "--name-only", f"{mb.stdout.strip()}..{br}")
+        cfiles = [p for p in d.stdout.splitlines() if p]
+        for path in cfiles:
+            norm = ensure_safe_path(path)
+            if allowed is not None and not file_allowed(norm, allowed):
+                raise Blocked("OWNERSHIP_VIOLATION")
+        all_files[br] = cfiles
+
+    # Probe combined merge in a detached temporary worktree first (never pollutes integration)
+    tmp_dir = Path(tempfile.mkdtemp(prefix="andromeda-combo-"))
+    probe_wt = tmp_dir / "wt"
+    head_sha = _git(root, "rev-parse", "HEAD").stdout.strip()
+    try:
+        add_r = _git(root, "worktree", "add", "--detach", str(probe_wt), head_sha)
+        if add_r.returncode != 0:
+            raise Blocked("WORKTREE_ADD_FAILED")
+        for idx, (br, _) in enumerate(branches):
+            flag = "--no-edit" if idx == 0 else "--no-commit"
+            m = _git(probe_wt, *_git_identity_args(probe_wt), "merge", flag, "--no-ff", br)
+            if m.returncode != 0:
+                _abort_merge(probe_wt)
+                return {"ok": False, "status": "CONFLICT", "output_tail": "CONFLICT"}
+        staged = _git(probe_wt, "diff", "--cached", "--name-only").stdout.splitlines()
+        for path in staged:
+            if path and is_private_path(path):
+                _abort_merge(probe_wt)
+                raise Blocked("PRIVATE_PATH")
+        test_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        try:
+            tr = subprocess.run(
+                list(test_cmd),
+                cwd=str(probe_wt),
+                env=test_env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                shell=False,
+                **_hidden_subprocess_kwargs(),
+            )
+        except (FileNotFoundError, OSError):
+            raise Blocked("TEST_RUNNER_ERROR") from None
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "status": "TEST_TIMEOUT", "output_tail": "TEST_TIMEOUT"}
+        combined_out = ((tr.stdout or "") + "\n" + (tr.stderr or "")).strip()
+        tail = combined_out[-600:] if combined_out else ""
+        if tr.returncode != 0:
+            return {"ok": False, "status": "TEST_FAILED", "returncode": tr.returncode, "output_tail": tail}
+    finally:
+        _git(root, "worktree", "remove", "--force", str(probe_wt))
+        try:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        except Exception:
+            pass
+
+    # Combined tests passed! Commit both branches cleanly onto integration
+    commits: dict[str, str] = {}
+    for br, _ in branches:
+        m = _git(root, *_git_identity_args(root), "merge", "--no-edit", "--no-ff", br)
+        if m.returncode != 0:
+            _abort_merge(root)
+            raise Blocked("GIT_MERGE_FAILED")
+        commits[br] = _git(root, "rev-parse", "--short", "HEAD").stdout.strip()
+    return {
+        "ok": True,
+        "status": "MERGED",
+        "target_branch": target_branch,
+        "commits": commits,
+        "files_by_branch": all_files,
+        "output_tail": tail,
+    }
+
+
+def promote_to_main(
+    repo_path: str | Path,
+    integration_branch: str,
+    test_cmd: list[str] | tuple[str, ...],
+    *,
+    timeout: int = 60,
+) -> dict:
+    """Explicitly user-confirmed merge from an Andromeda integration branch into main/base branch."""
+    info = inspect_repo(repo_path)
+    root = Path(info["root"])
+    if info["private_tracked"]:
+        raise Blocked("PRIVATE_PATH")
+    if info["dirty"]:
+        raise Blocked("DIRTY_WORKTREE")
+    target_branch = info["branch"]
+    if not target_branch:
+        raise Blocked("DETACHED_HEAD")
+    if not isinstance(integration_branch, str) or not integration_branch.startswith("andromeda/"):
+        raise Blocked("BAD_INPUT")
+    if not _branch_exists(root, integration_branch):
+        raise Blocked("BRANCH_NOT_FOUND")
+    if integration_branch == target_branch:
+        raise Blocked("BAD_INPUT")
+    if not isinstance(test_cmd, (list, tuple)) or not test_cmd:
+        raise Blocked("TEST_REQUIRED")
+    if _merge_in_progress(root):
+        raise Blocked("MERGE_IN_PROGRESS")
+
+    head_sha = _git(root, "rev-parse", "--short", "HEAD").stdout.strip()
+    if _git(root, "merge-base", "--is-ancestor", integration_branch, "HEAD").returncode == 0:
+        return {
+            "ok": True,
+            "status": "ALREADY_MERGED",
+            "merged": False,
+            "target_branch": target_branch,
+            "source_branch": integration_branch,
+            "files": [],
+            "commit": head_sha,
+        }
+
+    mb = _git(root, "merge-base", "HEAD", integration_branch)
+    if mb.returncode != 0 or not mb.stdout.strip():
+        raise Blocked("GIT_NO_MERGE_BASE")
+    diff_res = _git(root, "diff", "--name-only", f"{mb.stdout.strip()}..{integration_branch}")
+    changed_files = [p for p in diff_res.stdout.splitlines() if p]
+    for path in changed_files:
+        ensure_safe_path(path)
+
+    merge_res = _git(root, *_git_identity_args(root), "merge", "--no-commit", "--no-ff", integration_branch)
+    if merge_res.returncode != 0:
+        unmerged = _git(root, "diff", "--name-only", "--diff-filter=U")
+        conflicts = sorted(p for p in unmerged.stdout.splitlines() if p)
+        _abort_merge(root)
+        if not conflicts:
+            raise Blocked("GIT_MERGE_FAILED")
+        return {
+            "ok": False,
+            "status": "CONFLICT",
+            "merged": False,
+            "target_branch": target_branch,
+            "source_branch": integration_branch,
+            "conflicts": conflicts,
+            "commit": head_sha,
+        }
+
+    staged = _git(root, "diff", "--cached", "--name-only").stdout.splitlines()
+    for path in staged:
+        if path and is_private_path(path):
+            _abort_merge(root)
+            raise Blocked("PRIVATE_PATH")
+
+    test_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    try:
+        tr = subprocess.run(
+            list(test_cmd),
+            cwd=str(root),
+            env=test_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            shell=False,
+            **_hidden_subprocess_kwargs(),
+        )
+        combined = ((tr.stdout or "") + "\n" + (tr.stderr or "")).strip()
+        tail = combined[-600:] if combined else ""
+    except (FileNotFoundError, OSError):
+        _abort_merge(root)
+        raise Blocked("TEST_RUNNER_ERROR") from None
+    except subprocess.TimeoutExpired:
+        _abort_merge(root)
+        return {"ok": False, "status": "TEST_TIMEOUT", "merged": False, "target_branch": target_branch, "output_tail": "TEST_TIMEOUT"}
+
+    if tr.returncode != 0:
+        _abort_merge(root)
+        return {
+            "ok": False,
+            "status": "TEST_FAILED",
+            "merged": False,
+            "target_branch": target_branch,
+            "source_branch": integration_branch,
+            "output_tail": tail,
+            "commit": head_sha,
+        }
+
+    commit_res = _git(root, *_git_identity_args(root), "commit", "--no-edit")
+    if commit_res.returncode != 0:
+        _abort_merge(root)
+        raise Blocked("GIT_COMMIT_FAILED")
+    new_sha = _git(root, "rev-parse", "--short", "HEAD").stdout.strip()
+    return {
+        "ok": True,
+        "status": "PROMOTED",
+        "merged": True,
+        "target_branch": target_branch,
+        "source_branch": integration_branch,
+        "files": changed_files,
         "output_tail": tail,
         "commit": new_sha,
     }

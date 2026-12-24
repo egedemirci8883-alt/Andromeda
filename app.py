@@ -1,4 +1,4 @@
-"""Andromeda 1.0 CLI entry point (Codex + Gemini peer engineering platform)."""
+"""Andromeda 1.4 CLI entry point (Codex + Gemini peer engineering platform)."""
 import argparse
 import asyncio
 import json
@@ -59,7 +59,7 @@ async def doctor():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Andromeda 1.0 | Codex & Gemini mühendislik merkezi")
+    parser = argparse.ArgumentParser(description="Andromeda 1.4 | Codex & Gemini mühendislik merkezi")
     parser.add_argument("command", nargs="?", default="doctor", choices=["doctor", "test", "version"])
     args = parser.parse_args()
     if args.command == "version":

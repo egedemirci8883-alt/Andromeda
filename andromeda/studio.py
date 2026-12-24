@@ -19,7 +19,8 @@ from .leadership import (
 from .worktree import branch_name, ensure_safe_path, validate_ownership
 
 STATES = {"todo": ["doing"], "doing": ["review", "todo"], "review": ["done", "doing"], "done": [], "cancelled": []}
-TEST_PRESETS = ("unittest", "pytest", "py_compile")
+TEST_PRESETS = ("unittest", "pytest", "py_compile", "node_test", "verilog", "none")
+REVIEW_MODES = ("fast", "deep")
 
 
 def ensure(ok, code="BAD_INPUT"):
@@ -307,9 +308,29 @@ def transact(root, data):
         elif op == "note":
             kind = data.get("kind")
             ensure(kind in ("Karar", "Not", "Sözleşme"))
-            ident = "M" + str(len(p["notes"]) + 1)
+            max_id = max((int(n["ref"][1:]) for n in p["notes"] if n.get("ref", "").startswith("M") and n["ref"][1:].isdigit()), default=0)
+            ident = "M" + str(max_id + 1)
             p["notes"].append(dict(ref=ident, kind=kind, text=value(data, "text", 1800), at=int(time.time())))
             msg = f"{ident} · {kind} eklendi"
+
+        elif op == "edit_note":
+            ref = value(data, "ref", 12)
+            target = next((n for n in p["notes"] if n["ref"] == ref), None)
+            ensure(target is not None, "NOT_FOUND")
+            if "kind" in data:
+                kind = data.get("kind")
+                ensure(kind in ("Karar", "Not", "Sözleşme"))
+                target["kind"] = kind
+            target["text"] = value(data, "text", 1800)
+            target["at"] = int(time.time())
+            msg = f"{ref} · Ortak hafıza kaydı güncellendi"
+
+        elif op == "delete_note":
+            ref = value(data, "ref", 12)
+            before = len(p["notes"])
+            p["notes"] = [n for n in p["notes"] if n["ref"] != ref]
+            ensure(len(p["notes"]) < before, "NOT_FOUND")
+            msg = f"{ref} · Ortak hafıza kaydı silindi"
 
         elif op == "message":
             from .wire import decode, encode
@@ -475,9 +496,20 @@ def transact(root, data):
         elif op == "configure_run":
             repo_path = value(data, "repo_path", 400, required=False)
             preset = data.get("test_preset", "unittest")
-            ensure(preset in TEST_PRESETS)
-            p["runner"] = dict(repo_path=repo_path, test_preset=preset)
-            msg = f"Çalıştırma alanı güncellendi ({preset})"
+            mode = data.get("review_mode", p.get("runner", {}).get("review_mode", "fast"))
+            ensure(preset in TEST_PRESETS and mode in REVIEW_MODES)
+            p["runner"] = dict(repo_path=repo_path, test_preset=preset, review_mode=mode)
+            msg = f"Çalıştırma alanı güncellendi ({preset} · {mode})"
+
+        elif op == "record_promote":
+            branch = value(data, "branch", 120)
+            commit = value(data, "commit", 40, required=False)
+            target_br = value(data, "target_branch", 60, required=False) or "main"
+            for r in runs:
+                if r.get("integration_branch") == branch:
+                    r["promoted"] = True
+                    r["promoted_commit"] = commit
+            msg = f"{branch} → {target_br} aktarıldı" + (f" ({commit})" if commit else "")
 
         elif op == "record_run":
             rec = data.get("run")
@@ -514,6 +546,9 @@ def transact(root, data):
                     quota_before=rec.get("quota_before"),
                     quota_after=rec.get("quota_after"),
                     repaired=bool(rec.get("repaired", False)),
+                    review_mode=rec.get("review_mode") if rec.get("review_mode") in REVIEW_MODES else "fast",
+                    integration_branch=str(rec.get("integration_branch") or ""),
+                    promoted=False,
                 )
             )
             # Move executed tasks that are still todo/doing into review (never auto-done!)

@@ -206,6 +206,34 @@ def select_model_profile(
     }
 
 
+def select_review_profile(reviewer: str, *, quotas: dict[str, dict] | None = None) -> dict:
+    """Pick the lowest-token sufficient model/effort for independent peer code review."""
+    if reviewer not in AGENTS:
+        raise Blocked("BAD_INPUT")
+    q_min = _min_quota((quotas or {}).get(reviewer))
+    conserve = q_min is not None and q_min < CONSERVE_QUOTA_PCT
+    if reviewer == "Gemini":
+        model = "gemini-4-hydrogen-low" if conserve else "gemini-4-hydrogen-medium"
+        return {
+            "agent": "Gemini",
+            "model": model,
+            "effort": None,
+            "label": GEMINI_MODEL_LABELS[model],
+            "auto": True,
+            "quota_downshift": conserve,
+            "reason": "Çapraz inceleme için hafif ve düşük tokenlı Gemini Hydrogen seçildi.",
+        }
+    return {
+        "agent": "Codex",
+        "model": "gpt-6.3-astra",
+        "effort": "low",
+        "label": CODEX_EFFORT_LABELS["low"],
+        "auto": True,
+        "quota_downshift": False,
+        "reason": "Çapraz inceleme için en az düşünme tokenlı Codex low seçildi.",
+    }
+
+
 def _valid_number(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise Blocked("BAD_BENCHMARK")

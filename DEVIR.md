@@ -1,16 +1,15 @@
-# Andromeda · 22 Aralık 2026 · 1.2.0
+# Andromeda · 24 Aralık 2026 · 1.4.0
 
 Ege ile Türkçe konuş. Bu dosya yerel projenin giriş noktasıdır. Her çalışma sonunda yapılanı, testleri ve sıradaki işi buraya, kalıcı kararları `KARARLAR.txt` sonuna ekle. Sohbet geçmişini varsayma. Yalnız bu projeyle ilgili dosyalara dokun.
 
 ## Durum
-- Etkin Windows proje klasörü `Andromeda-0.9`, sürüm **1.2.0**, Python 3.12, yerel port `18769`. Kardeş `Andromeda` (0.8), `18766` portu ve mevcut eski arşivler korunur. Yeni sürümlerde yerelde ek ZIP üretilmez; her önemli sürüm gizlilik taramasıyla GitHub’a (`egedemirci8883-alt/Andromeda`) kaydedilir (`v1.2.0` yayımlandı). `.state` ve kişisel oturum verilerine dokunulmaz.
-- **1.2.0 yenilikleri:**
-  - **Doğal Dil Planlayıcı (`andromeda/planner.py`, `panel.py`, `ui/studio.js`):** Proje Merkezi üstündeki tek satırlık doğal dil kutusuna ne istediğini yazarak proje, güvenli yerel Git çalışma alanı, test önayarı, Genel/Proje Ortak Hafıza sözleşmeleri (`G*`/`M*`) ve paralel çalışabilecek ayrık dosya sahiplikli Codex + Gemini görevleri en hafif modelle (`gemini-4-hydrogen-medium`) tek seferde hazırlanır; SHA-256 `digest` onayından sonra tek tıkla uygulanır.
-  - **Zorluk ve Alana Göre En Az Tokenlı Model Seçimi (`leadership.py`, `orchestrator.py`, `studio.py`):** Her görev için `(ajan, alan, zorluk)` üçlüsüne göre yeterli en hafif model/efor otomatik seçilir (`gemini-4-hydrogen-low` → `neon-low` → `neon-medium` → `neon-high`; Codex `low` → `medium` → `high`). Kalan kota `%25` altındaysa otomatik kota koruma düşürmesi (`quota_downshift`) devreye girer; kullanıcı isterse elle geçersiz kılabilir.
-  - **Görev Yönetimi & Windows İyileştirmeleri:** `edit_task` artık ön koşul (`deps`), zorluk ve model seçimi düzenleyebilir; sıradaki görevler güvenle iptal edilebilir (`cancel_task`); Windows CMD pencere yanıp sönmeleri `CREATE_NO_WINDOW` + `STARTF_USESHOWWINDOW` ile kapatıldı.
-- **Doğrulama:** `Andromeda.cmd test` **60/60** (`test_planner.py` 8/8 dahil) ve `node --check ui/studio.js` geçti.
-- **Canlı ölçüm (`KERVANGRID-10.md`):** 24 modüllü, 1.716 gizli testli KervanGrid projesinde Andromeda Paralel, Yalnız Codex’e göre **%42,73 daha hızlı**, **%34,85 daha az toplam Codex tokenı** (**%47,20 net**, **%56,89 çıktı**) ve 3 puan yerine 1 puan Codex 5s kotası harcadı.
+- Etkin Windows proje klasörü `Andromeda-1.3`, sürüm **1.4.0**, Python 3.12, yerel port `18770`. Windows Arama kısayolu (`Andromeda`) doğrudan `1.4.0` sürümünü açar. Eski sürümler (`Andromeda` 0.8 port `18766` ve `Andromeda-0.9` 1.2.0 port `18769`) korunur. Yeni sürümlerde yerelde ek ZIP üretilmez; her önemli sürüm gizlilik taramasıyla GitHub’a (`egedemirci8883-alt/Andromeda`) kaydedilir (`v1.4.0` yayımlandı). `.state` ve kişisel oturum verilerine dokunulmaz.
+- **1.4.0 yenilikleri ve düzeltmeleri:**
+  - **Hızlı Mod vs Derin İnceleme (`orchestrator.py`, `panel.py`, `leadership.py`):** Varsayılan **Hızlı Mod** 1.2 hızında ve sıfır ek inceleme tokenıyla test+sahiplik kapısı uygular; **Derin İnceleme** ise kritik işler için `select_review_profile` ile en hafif inceleme modelini (`gemini-4-hydrogen-medium`/`low` veya `Codex low`) seçer ve önizlemede karşı inceleyici kotasını (`REVIEWER_QUOTA`) önceden kontrol eder.
+  - **Kritik Hata Düzeltmeleri:** `SENSITIVE` gizlilik filtresindeki kod/JSON/sayı yanlış alarmları giderildi (`core.py`), Windows Python 3.12.0 `TemporaryDirectory` `RecursionError` yarış hatası `_safe_tempdir` ile çözüldü (`duo.py`, `bridge.py`), paralel birbirini `import` eden dallar için birleşik test kapısı (`integrate_pair_atomic`) eklendi, hedefli onarımın sahipli kardeş dosyayı reddetmesi ve panelin `record_run`/`BUSY` yarışı kapatıldı.
+  - **Yeni Günlük Kullanım Özellikleri:** Mevcut projeye doğal dil ile çakışmasız görev ekleme (`planner.py mode='append'`), **Farkı gör** (`inspect-run`), **Klasörü aç**, test kapılı ve açık onaylı **`main`’e aktar** (`promote-preview`/`promote-apply`), **Verilog / Node.js / Dil bağımsız** test önayarları, Proje Ortak Hafızası (`M*`) düzenle/sil, inceleyici token görünürlüğü, tam Türkçe hata sözlüğü ve sadeleştirilmiş görev kartları (`ui/studio.js`).
+- **Doğrulama:** `Andromeda.cmd test` **75/75** (`test_v14.py` 7/7 dahil), `node --check ui/studio.js` ve `Andromeda.cmd doctor` geçti.
 
 ## Sıradaki adımlar
-- Doğrudan Andromeda 1.2 masaüstü uygulamasından (Windows Arama → **Andromeda**) doğal dil kutusunu kullanarak yeni projeleri tek seferde planlayıp paralel koşturabilirsin.
-- Mevcut abonelikler dışında harcama yok: Google ek kredileri kapalı, ücretli API, otomatik ödeme ve ana dala doğrudan birleştirme yasak.
+- Windows Arama’da **Andromeda** yazarak doğrudan **1.4.0** Proje Merkezi’ni açıp hem yeni projeleri hem mevcut projeleri doğal dil kutusuyla yönetebilirsin.
+- Mevcut abonelikler dışında harcama yok: Google ek kredileri kapalı, ücretli API, otomatik ödeme ve onaysız `main` birleştirmesi yasak.

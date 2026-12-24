@@ -5,11 +5,13 @@ Zero paid API keys, zero credit overages (useG1Credits=False), zero retries.
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -33,11 +35,34 @@ def environment() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k.upper() in CLEAN}
 
 
+@contextmanager
+def _safe_tempdir(prefix: str = "andromeda-"):
+    """Non-recursive temp dir cleanup avoiding Python 3.12.0 Windows RecursionError."""
+    path = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield path
+    finally:
+        try:
+            shutil.rmtree(path, ignore_errors=True)
+        except Exception:
+            pass
+
+
+def _expected_pins() -> set[str]:
+    pins = {PIN}
+    pin_file = STATE / "agy.sha512"
+    if pin_file.is_file():
+        custom = pin_file.read_text(encoding="utf-8-sig").strip().lower()
+        if re.fullmatch(r"[0-9a-f]{128}", custom):
+            pins.add(custom)
+    return pins
+
+
 def checked() -> None:
     if not AGY.is_file() or AGY.is_symlink():
         raise Blocked("AGY_INSTALL")
     with AGY.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha512").hexdigest() != PIN:
+        if hashlib.file_digest(stream, "sha512").hexdigest().lower() not in _expected_pins():
             raise Blocked("AGY_INSTALL")
 
 
@@ -62,7 +87,7 @@ def arguments(text: str, *, model: str = MODEL) -> list[str]:
 
 
 async def invoke(args: list[str], timeout: int) -> dict:
-    with tempfile.TemporaryDirectory(prefix="andromeda-agy-", ignore_cleanup_errors=True) as folder:
+    with _safe_tempdir(prefix="andromeda-agy-") as folder:
         proc = await asyncio.create_subprocess_exec(
             str(AGY),
             *args,
@@ -180,7 +205,7 @@ def codex_remaining(r: dict, *, strict: bool = True) -> dict:
 
 
 async def codex_quota(*, strict: bool = True) -> dict:
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as dst:
+    with _safe_tempdir(prefix="andromeda-codexq-") as dst:
         proc = await asyncio.create_subprocess_exec(
             str(bridge.binary()),
             "app-server",

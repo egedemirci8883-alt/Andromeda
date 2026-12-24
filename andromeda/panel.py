@@ -1,8 +1,11 @@
-"""Andromeda 1.3 local Studio UI backend. Loopback-only, CSRF-protected, consent-gated live orchestration & planner."""
+"""Andromeda 1.4 local Studio UI backend. Loopback-only, CSRF-protected, consent-gated live orchestration & planner."""
 import asyncio
+import hashlib
 import hmac
 import json
+import os
 import secrets
+import subprocess
 import time
 
 from starlette.applications import Starlette
@@ -10,6 +13,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
 from .core import Blocked, ROOT, STATE
+from .leadership import peer_of
 from .version import VERSION
 
 PORT = 18770
@@ -52,6 +56,7 @@ class Panel:
         self.repos_root = repos_root
         self.pending_plan = None
         self.pending_draft = None
+        self.pending_promote = None
         self.run_task = None
         self.live_run = None
         self._last_context = None
@@ -68,11 +73,21 @@ class Panel:
             }
         return await _read_quotas()
 
+    @staticmethod
+    def _norm_quotas(quotas):
+        out = {}
+        if quotas.get("codex"):
+            out["Codex"] = quotas["codex"]
+        if quotas.get("google"):
+            out["Gemini"] = quotas["google"]
+        return out or None
+
     async def _execute_plan(self, plan, quota_before):
         from . import orchestrator
         from .studio import transact
 
         state = self.live_run
+        norm_q = self._norm_quotas(quota_before or {})
         try:
             res = await asyncio.to_thread(
                 orchestrator.run_coordinated,
@@ -86,36 +101,28 @@ class Panel:
                 runner_map=self.runner_map,
                 require_exact_files=True,
                 progress=state,
+                review_mode=plan.get("review_mode", "fast"),
+                quotas=norm_q,
             )
             quota_after = await self._snapshot_quotas()
             status = "MERGED" if res["ok"] else ("TEST_FAILED" if res["repair_targets"] else "PARTIAL")
-            state.update(
-                phase="done",
-                done=True,
-                ok=res["ok"],
-                status=status,
-                timing=res["timing"],
-                telemetry=res["telemetry"],
-                reviews=res["reviews"],
-                integrations=[
-                    {k: i.get(k) for k in ("agent", "status", "ok", "merged", "reason", "review_id", "reviewer", "output_tail")}
-                    for i in res["integrations"]
-                ],
-                quota_after=quota_after,
-                repair_targets=res["repair_targets"],
-                repair_available=bool(res["repair_targets"]),
-            )
+            integrations_summary = [
+                {k: i.get(k) for k in ("agent", "status", "ok", "merged", "reason", "review_id", "reviewer", "output_tail")}
+                for i in res["integrations"]
+            ]
             self._last_context = {
                 "ticket": state["ticket"],
                 "project_id": plan["project_id"],
                 "run_id": plan["run_id"],
+                "review_mode": res.get("review_mode", plan.get("review_mode", "fast")),
+                "integration_branch": res.get("integration_branch", ""),
                 "integration_worktree": res["integration_worktree"],
                 "base_ref": res["base_ref"],
                 "test_cmd": plan["test_cmd"],
                 "shared_memory": plan["shared_memory"],
+                "quotas": self._norm_quotas(quota_after or {}),
                 "repair_targets": {t["agent"]: t for t in res["repair_targets"]},
             }
-            # Persist run telemetry into Studio project ledger
             cur = await asyncio.to_thread(transact, self.root, {"op": "read", "id": plan["project_id"]})
             proj = cur.get("project")
             if proj:
@@ -129,16 +136,33 @@ class Panel:
                         "run": {
                             "run_id": plan["run_id"],
                             "status": status,
+                            "review_mode": res.get("review_mode", "fast"),
+                            "integration_branch": res.get("integration_branch", ""),
                             "total_seconds": res["timing"]["total_seconds"],
                             "parallel_seconds": res["timing"]["parallel_seconds"],
                             "telemetry": res["telemetry"],
-                            "integrations": state["integrations"],
+                            "integrations": integrations_summary,
                             "quota_before": quota_before,
                             "quota_after": quota_after,
                             "repaired": False,
                         },
                     },
                 )
+            state.update(
+                phase="done",
+                done=True,
+                ok=res["ok"],
+                status=status,
+                review_mode=res.get("review_mode", plan.get("review_mode", "fast")),
+                integration_branch=res.get("integration_branch", ""),
+                timing=res["timing"],
+                telemetry=res["telemetry"],
+                reviews=res["reviews"],
+                integrations=integrations_summary,
+                quota_after=quota_after,
+                repair_targets=res["repair_targets"],
+                repair_available=bool(res["repair_targets"]),
+            )
         except Exception as exc:
             state.update(
                 phase="failed",
@@ -152,6 +176,7 @@ class Panel:
 
     async def _execute_repair(self, ctx, target):
         from . import orchestrator
+        from .peer import charge
         from .studio import transact
 
         state = self.live_run
@@ -166,29 +191,32 @@ class Panel:
                 base_ref=ctx["base_ref"],
                 shared_memory=ctx["shared_memory"],
                 runner_map=self.runner_map,
+                review_mode=ctx.get("review_mode", "fast"),
+                quotas=ctx.get("quotas"),
             )
             quota_after = await self._snapshot_quotas()
+            ctx["quotas"] = self._norm_quotas(quota_after or {})
             ag = target["agent"]
-            from .peer import charge
             state.setdefault("reviews", []).append(res["review"])
-            charge(state["telemetry"],res["review"]["reviewer"],res["review_usage"])
-            repair_cost={ag:res["telemetry"]}
-            charge(repair_cost,res["review"]["reviewer"],res["review_usage"])
-            # Accumulate repair tokens into telemetry
+            charge(state.setdefault("telemetry", {}), res["review"]["reviewer"], res["review_usage"])
+            repair_cost = {ag: res["telemetry"]}
+            charge(repair_cost, res["review"]["reviewer"], res["review_usage"])
+
             prev_tel = state.get("telemetry", {}).get(ag) or {}
             rep_tel = res["telemetry"]
             combined_tel = {
                 "agent": ag,
                 "task_id": target["task_id"],
+                "model_label": rep_tel.get("model_label") or prev_tel.get("model_label", ""),
                 "input_tokens": int(prev_tel.get("input_tokens", 0)) + rep_tel["input_tokens"],
                 "cached_input_tokens": int(prev_tel.get("cached_input_tokens", 0)) + rep_tel["cached_input_tokens"],
                 "output_tokens": int(prev_tel.get("output_tokens", 0)) + rep_tel["output_tokens"],
                 "total_tokens": int(prev_tel.get("total_tokens", 0)) + rep_tel["total_tokens"],
                 "seconds": round(float(prev_tel.get("seconds", 0.0)) + rep_tel["seconds"], 3),
-                "files_written": sorted(set(prev_tel.get("files_written",[])+rep_tel["files_written"])),
-                "review_tokens":prev_tel.get("review_tokens",0),
+                "files_written": sorted(set(prev_tel.get("files_written", []) + rep_tel["files_written"])),
+                "review_tokens": int(prev_tel.get("review_tokens", 0)),
             }
-            state.setdefault("telemetry", {})[ag] = combined_tel
+            state["telemetry"][ag] = combined_tel
             state.setdefault("agents", {})[ag] = {
                 "status": "done" if res["ok"] else "failed",
                 "task_id": target["task_id"],
@@ -204,27 +232,28 @@ class Panel:
                 for i in state.get("integrations", [])
             ]
             all_ok = all(i.get("ok") for i in state["integrations"])
-            count=state.get("repair_count",0)+1
-            state["repair_count"]=count
-            available=ctx["repair_targets"]
-            available.pop(ag,None)
-            review=res["review"]
-            if (count<2 and review["criteria_checked"] and review["verdict"]=="CHANGES_REQUESTED"
-                    and review["summary"]!=target.get("output_tail")):
-                available[ag]=dict(target,rejected=True,output_tail=review["summary"])
-            if count>=2:
+            count = state.get("repair_count", 0) + 1
+            state["repair_count"] = count
+            available = ctx["repair_targets"]
+            available.pop(ag, None)
+            review = res["review"]
+            integ = res["integration"]
+            if count < 2:
+                if (
+                    review["criteria_checked"]
+                    and review["verdict"] == "CHANGES_REQUESTED"
+                    and review["summary"] != target.get("output_tail")
+                ):
+                    available[ag] = dict(target, rejected=True, output_tail=review["summary"])
+                elif (
+                    integ.get("status") == "TEST_FAILED"
+                    and integ.get("output_tail", "") != target.get("output_tail")
+                ):
+                    available[ag] = dict(target, rejected=False, output_tail=integ.get("output_tail", ""))
+            if count >= 2:
                 available.clear()
-            state["timing"]["total_seconds"]+=res["seconds"]
-            state.update(
-                phase="done",
-                done=True,
-                ok=all_ok,
-                status="MERGED" if all_ok else "TEST_FAILED",
-                quota_after=quota_after,
-                repair_targets=list(available.values()),
-                repair_available=bool(available),
-                repair_used=True,
-            )
+            if isinstance(state.get("timing"), dict):
+                state["timing"]["total_seconds"] = round(float(state["timing"].get("total_seconds", 0.0)) + res["seconds"], 3)
             cur = await asyncio.to_thread(transact, self.root, {"op": "read", "id": ctx["project_id"]})
             proj = cur.get("project")
             if proj:
@@ -238,6 +267,8 @@ class Panel:
                         "run": {
                             "run_id": ctx["run_id"] + f"_fix{count}",
                             "status": "MERGED" if res["ok"] else "TEST_FAILED",
+                            "review_mode": ctx.get("review_mode", "fast"),
+                            "integration_branch": ctx.get("integration_branch", ""),
                             "total_seconds": res["seconds"],
                             "parallel_seconds": res["seconds"],
                             "telemetry": repair_cost,
@@ -248,6 +279,16 @@ class Panel:
                         },
                     },
                 )
+            state.update(
+                phase="done",
+                done=True,
+                ok=all_ok,
+                status="MERGED" if all_ok else "TEST_FAILED",
+                quota_after=quota_after,
+                repair_targets=list(available.values()),
+                repair_available=bool(available),
+                repair_used=True,
+            )
         except Exception as exc:
             state.update(
                 phase="failed",
@@ -278,37 +319,46 @@ class Panel:
 
             pid = data.get("project_id")
             task_ids = data.get("tasks")
+            req_mode = data.get("review_mode")
             loaded = await asyncio.to_thread(transact, self.root, {"op": "read", "id": pid})
             project = loaded.get("project")
             if not project:
                 raise Blocked("NOT_FOUND")
             quotas = await self._snapshot_quotas()
-            norm_q = {}
-            if quotas.get("codex"):
-                norm_q["Codex"] = quotas["codex"]
-            if quotas.get("google"):
-                norm_q["Gemini"] = quotas["google"]
+            norm_q = self._norm_quotas(quotas)
             plan = await asyncio.to_thread(
                 orchestrator.build_project_plan,
                 project,
                 loaded.get("global_notes", []),
                 task_ids,
-                quotas=norm_q or None,
+                quotas=norm_q,
+                review_mode=req_mode,
             )
+            mode = plan["review_mode"]
             agents_needed = {a["agent"] for a in plan["assignments"]}
+            reviewers_needed = {peer_of(a["agent"]) for a in plan["assignments"]} if mode == "deep" else set()
             quota_issues = []
-            if "Gemini" in agents_needed:
-                gq = quotas.get("google")
-                if not gq or gq.get("window", 0) < 5 or gq.get("weekly", 0) < 5:
-                    quota_issues.append("AGY_QUOTA")
-            if "Codex" in agents_needed:
-                cq = quotas.get("codex")
-                if not cq or cq.get("low") or min(cq.get("window",0),cq.get("weekly",0)) < 10:
-                    quota_issues.append("CODEX_BUDGET")
+
+            gq = quotas.get("google")
+            g_ok = bool(gq and gq.get("window", 0) >= 5 and gq.get("weekly", 0) >= 5)
+            cq = quotas.get("codex")
+            c_ok = bool(cq and not cq.get("low") and min(cq.get("window", 0), cq.get("weekly", 0)) >= 10)
+
+            if "Gemini" in agents_needed and not g_ok:
+                quota_issues.append("AGY_QUOTA")
+            if "Codex" in agents_needed and not c_ok:
+                quota_issues.append("CODEX_BUDGET")
+            if mode == "deep":
+                if "Gemini" in reviewers_needed and not g_ok and "AGY_QUOTA" not in quota_issues:
+                    quota_issues.append("REVIEWER_QUOTA")
+                if "Codex" in reviewers_needed and not c_ok and "CODEX_BUDGET" not in quota_issues:
+                    quota_issues.append("REVIEWER_QUOTA")
+
             self.pending_plan = {**plan, "quotas": quotas, "quota_issues": quota_issues}
             return {
                 "digest": plan["digest"],
                 "run_id": plan["run_id"],
+                "review_mode": mode,
                 "repo_root": plan["repo_root"],
                 "workspace_root": plan["workspace_root"],
                 "base_branch": plan["base_branch"],
@@ -328,8 +378,9 @@ class Panel:
             if plan.get("quota_issues"):
                 raise Blocked(plan["quota_issues"][0])
             from .studio import transact
-            current=await asyncio.to_thread(transact,self.root,{"op":"read","id":plan["project_id"]})
-            if current["project"]["rev"]!=plan["project_rev"] or self.pending_plan is not plan:
+
+            current = await asyncio.to_thread(transact, self.root, {"op": "read", "id": plan["project_id"]})
+            if not current.get("project") or current["project"]["rev"] != plan["project_rev"] or self.pending_plan is not plan:
                 raise Blocked("CONSENT_REQUIRED")
             self.pending_plan = None
             ticket = secrets.token_hex(12)
@@ -337,6 +388,8 @@ class Panel:
                 "ticket": ticket,
                 "project_id": plan["project_id"],
                 "run_id": plan["run_id"],
+                "review_mode": plan.get("review_mode", "fast"),
+                "integration_branch": "",
                 "phase": "preparing",
                 "started_mono": time.monotonic(),
                 "done": False,
@@ -365,7 +418,7 @@ class Panel:
             s["elapsed_seconds"] = round(time.monotonic() - started, 1) if not s["done"] else (
                 (s.get("timing") or {}).get("total_seconds", round(time.monotonic() - started, 1))
             )
-            return {"active": not s["done"], "run": s}
+            return {"active": (not s["done"]) or self.busy(), "run": s}
         if op == "orchestrate-repair":
             if self.busy():
                 raise Blocked("BUSY")
@@ -395,18 +448,23 @@ class Panel:
             from .studio import transact
 
             instruction = data.get("instruction", "")
-            loaded = await asyncio.to_thread(transact, self.root, {"op": "read"})
+            target_pid = data.get("project_id")
+            existing_proj = None
+            if target_pid is not None:
+                loaded = await asyncio.to_thread(transact, self.root, {"op": "read", "id": target_pid})
+                existing_proj = loaded.get("project")
+                if not existing_proj:
+                    raise Blocked("NOT_FOUND")
+            else:
+                loaded = await asyncio.to_thread(transact, self.root, {"op": "read"})
             quotas = await self._snapshot_quotas()
-            norm_q = {}
-            if quotas.get("codex"):
-                norm_q["Codex"] = quotas["codex"]
-            if quotas.get("google"):
-                norm_q["Gemini"] = quotas["google"]
+            norm_q = self._norm_quotas(quotas)
             draft = await asyncio.to_thread(
                 planner.draft_plan,
                 instruction,
                 existing_global_notes=loaded.get("global_notes", []),
-                quotas=norm_q or None,
+                existing_project=existing_proj,
+                quotas=norm_q,
                 runner=self.planner_runner,
             )
             self.pending_draft = draft
@@ -426,6 +484,110 @@ class Panel:
                 create_repo=create_repo,
                 base_dir=self.repos_root,
             )
+        if op == "inspect-run":
+            from .studio import transact
+            from .worktree import inspect_branch_diff
+
+            pid = data.get("project_id")
+            branch = (data.get("branch") or "").strip()
+            loaded = await asyncio.to_thread(transact, self.root, {"op": "read", "id": pid})
+            project = loaded.get("project")
+            if not project:
+                raise Blocked("NOT_FOUND")
+            repo_raw = ((project.get("runner") or {}).get("repo_path") or "").strip()
+            if not repo_raw:
+                raise Blocked("REPO_NOT_CONFIGURED")
+            if not branch:
+                # Pick latest recorded integration branch
+                for r in reversed(project.get("runs", [])):
+                    if r.get("integration_branch"):
+                        branch = r["integration_branch"]
+                        break
+            if not branch:
+                raise Blocked("BRANCH_NOT_FOUND")
+            return await asyncio.to_thread(inspect_branch_diff, repo_raw, branch)
+        if op == "promote-preview":
+            from .studio import transact
+            from .worktree import inspect_branch_diff
+
+            pid = data.get("project_id")
+            branch = (data.get("branch") or "").strip()
+            loaded = await asyncio.to_thread(transact, self.root, {"op": "read", "id": pid})
+            project = loaded.get("project")
+            if not project:
+                raise Blocked("NOT_FOUND")
+            cfg = project.get("runner") or {}
+            repo_raw = (cfg.get("repo_path") or "").strip()
+            if not repo_raw:
+                raise Blocked("REPO_NOT_CONFIGURED")
+            if not branch:
+                for r in reversed(project.get("runs", [])):
+                    if r.get("integration_branch"):
+                        branch = r["integration_branch"]
+                        break
+            if not branch:
+                raise Blocked("BRANCH_NOT_FOUND")
+            info = await asyncio.to_thread(inspect_branch_diff, repo_raw, branch)
+            core = {
+                "project_id": project["id"],
+                "repo_root": info["repo_root"],
+                "base_branch": info["base_branch"],
+                "branch": info["branch"],
+                "commit": info["commit"],
+                "files": info["files"],
+                "test_preset": cfg.get("test_preset", "unittest"),
+            }
+            digest = hashlib.sha256(
+                json.dumps(core, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()[:24]
+            self.pending_promote = {**core, "digest": digest}
+            return {**info, "test_preset": core["test_preset"], "digest": digest}
+        if op == "promote-apply":
+            from . import orchestrator
+            from .studio import transact
+            from .worktree import promote_to_main
+
+            if self.busy():
+                raise Blocked("BUSY")
+            if data.get("confirm") is not True or not self.pending_promote or data.get("digest") != self.pending_promote["digest"]:
+                raise Blocked("CONSENT_REQUIRED")
+            plan = self.pending_promote
+            self.pending_promote = None
+            test_cmd = orchestrator.preset_test_cmd(plan["test_preset"])
+            res = await asyncio.to_thread(promote_to_main, plan["repo_root"], plan["branch"], test_cmd)
+            if res.get("ok"):
+                cur = await asyncio.to_thread(transact, self.root, {"op": "read", "id": plan["project_id"]})
+                proj = cur.get("project")
+                if proj:
+                    await asyncio.to_thread(
+                        transact,
+                        self.root,
+                        {
+                            "op": "record_promote",
+                            "id": proj["id"],
+                            "rev": proj["rev"],
+                            "branch": plan["branch"],
+                            "commit": res.get("commit", ""),
+                            "target_branch": res.get("target_branch", "main"),
+                        },
+                    )
+            return res
+        if op == "open-folder":
+            from .studio import transact
+            from .worktree import inspect_repo
+
+            pid = data.get("project_id")
+            loaded = await asyncio.to_thread(transact, self.root, {"op": "read", "id": pid})
+            project = loaded.get("project")
+            if not project:
+                raise Blocked("NOT_FOUND")
+            repo_raw = ((project.get("runner") or {}).get("repo_path") or "").strip()
+            if not repo_raw:
+                raise Blocked("REPO_NOT_CONFIGURED")
+            info = await asyncio.to_thread(inspect_repo, repo_raw)
+            if os.name == "nt":
+                subprocess.Popen(["explorer.exe", info["root"]], shell=False)
+            return {"ok": True, "path": info["root"]}
         raise Blocked("NOT_FOUND")
 
     async def handle(self, req):

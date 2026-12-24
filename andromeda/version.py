@@ -1,2 +1,2 @@
-"""Single source of truth for Andromeda release version."""
-VERSION = "1.3.0"
+"""Single source of truth for the Andromeda release version."""
+VERSION = "1.4.0"

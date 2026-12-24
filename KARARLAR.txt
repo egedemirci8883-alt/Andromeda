@@ -444,3 +444,37 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     Ajan başına en az üç örnek gerekir. Sağlayıcı kesintileri başarısızlık sayılmaz.
     RotaCold sonuçları ROTACOLD-13.md içinde. İnceleme iki sorun yakaladı.
     Codex tüketimi arttığından varsayılan 1.2 kısayolları değiştirilmedi.
+
+39  Andromeda 1.4.0 · 24 Aralık 2026 · Birleşik mimari, hata düzeltmeleri ve Hızlı/Derin mod
+    1.2 ve 1.3 arasındaki sürüm çatallanması ve kapsamlı kod denetiminde bulunan
+    hatalar Andromeda 1.4.0 altında tek güncel kurulumda (Andromeda-1.3, port
+    18770, Windows Arama kısayolu güncellendi; 0.8 ve 1.2 klasörleri korundu)
+    çözüldü:
+    - Gizlilik filtresi (core.py SENSITIVE): Normal Python tip belirteçleri
+      (token: str, password = None, secret = ''), JSON kaçışları (a:\n),
+      zaman damgası/Verilog sayıları ve example.com/local.invalid test adresleri
+      yanlış alarmdan çıkarıldı; gerçek parola/anahtar/kişisel yol/kart koruması
+      korundu.
+    - Windows Python 3.12.0 TemporaryDirectory RecursionError yarış durumu
+      duo.py ve bridge.py'de _safe_tempdir ile giderildi; agy.exe için isteğe
+      bağlı yerel .state/agy.sha512 desteği eklendi.
+    - Hızlı Mod vs Derin İnceleme (orchestrator.py, panel.py, leadership.py):
+      Varsayılan Hızlı Mod sıfır ek inceleme tokenıyla test+sahiplik kapısı
+      çalıştırır; Derin İnceleme ise select_review_profile ile en hafif inceleme
+      modelini (gemini-4-hydrogen-medium/low veya Codex low) seçer ve önizlemede
+      karşı inceleyici kotasını (REVIEWER_QUOTA) önceden denetler.
+    - Paralel birleşik test kapısı (worktree.py integrate_pair_atomic): Birbirini
+      import eden iki onaylı dal sıralı testte yanlış TEST_FAILED vermeden
+      izole geçici ağaçta birlikte sınanıp entegrasyona alınır.
+    - Hedefli onarım ve yarış düzeltmesi: focus artık aynı ajanın sahipli kardeş
+      dosyasını düzeltmesini engellemez, model_profile korunur, 2. onarım hakkı
+      TEST_FAILED için de çalışır ve panel.py done=True'yu record_run sonrasına
+      alarak onarım BUSY yarışını kapatır.
+    - Yeni akışlar: Farkı gör (inspect-run), Klasörü aç (open-folder), kullanıcı
+      onaylı ve test kapılı main'e aktar (promote-preview/promote-apply), mevcut
+      projeye doğal dil ile görev ekleme (planner mode='append'), Verilog/Node/dil
+      bağımsız test önayarları, M* düzenle/sil, sadeleştirilmiş görev kartları,
+      tam Türkçe hata sözlüğü ve 1.4 MCP araçları (andromeda_mcp.py).
+    - Doğrulama: Andromeda.cmd test 75/75 (test_v14.py 7/7 dahil), node --check
+      ui/studio.js ve Andromeda.cmd doctor geçti. v1.4.0 yerelde ek ZIP
+      üretilmeden GitHub'a yayımlandı.
