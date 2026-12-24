@@ -126,7 +126,7 @@ def _write_bundle(worktree_path: Path, files: dict[str, str]) -> list[str]:
     return written
 
 
-def default_codex_runner(prompt: str, *, timeout: int = 240, reasoning_effort: str = "low") -> dict:
+def default_codex_runner(prompt: str, *, timeout: int = 540, reasoning_effort: str = "low") -> dict:
     duo.validate(prompt, max_len=36000)
     asyncio.run(duo.codex_quota())
     return asyncio.run(bridge.run_codex(prompt, timeout=timeout, reasoning_effort=reasoning_effort))
@@ -135,12 +135,24 @@ def default_codex_runner(prompt: str, *, timeout: int = 240, reasoning_effort: s
 def default_gemini_runner(
     prompt: str,
     *,
-    timeout: int = 240,
+    timeout: int = 420,
     max_len: int = 36000,
     max_reply: int = 180000,
     model: str = duo.MODEL,
+    effort: str | None = None,
+    conversation_id: str | None = None,
 ) -> dict:
-    return asyncio.run(duo.ask(prompt, timeout=timeout, max_len=max_len, max_reply=max_reply, model=model))
+    return asyncio.run(
+        duo.ask(
+            prompt,
+            timeout=timeout,
+            max_len=max_len,
+            max_reply=max_reply,
+            model=model,
+            effort=effort,
+            conversation_id=conversation_id,
+        )
+    )
 
 
 def _make_review_runners(runner_map: dict | None, quotas: dict[str, dict] | None) -> dict:
@@ -149,7 +161,7 @@ def _make_review_runners(runner_map: dict | None, quotas: dict[str, dict] | None
     g_prof = select_review_profile("Gemini", quotas=quotas)
     c_prof = select_review_profile("Codex", quotas=quotas)
     return {
-        "Gemini": lambda prompt: default_gemini_runner(prompt, model=g_prof["model"]),
+        "Gemini": lambda prompt: default_gemini_runner(prompt, model=g_prof["model"], effort=g_prof.get("effort")),
         "Codex": lambda prompt: default_codex_runner(prompt, reasoning_effort=c_prof["effort"]),
     }
 
@@ -279,6 +291,7 @@ def build_project_plan(
             prompt_parts.append(existing)
             prompt_parts.append("")
         prompt_parts.append(
+            "CONCISENESS: Write clean, concise, production-grade code and focused tests without redundant docstrings, verbose comments, or repetitive boilerplate.\n"
             "OUTPUT FORMAT (no prose outside blocks):\n"
             "=== FILE: <relative/path> ===\n"
             "<complete file contents>\n"
@@ -291,6 +304,7 @@ def build_project_plan(
             t.get("difficulty", "standard"),
             quotas=quotas,
             override=t.get("model_override") or None,
+            files=t["files"],
         )
         rev_profile = select_review_profile(peer, quotas=quotas) if mode == "deep" else None
         assignments.append({
@@ -440,7 +454,11 @@ def run_coordinated(
                 if runner_map is not None:
                     res = runners[agent](item["prompt"])
                 elif agent == "Gemini":
-                    res = default_gemini_runner(item["prompt"], model=profile.get("model") or duo.MODEL)
+                    res = default_gemini_runner(
+                        item["prompt"],
+                        model=profile.get("model") or duo.MODEL,
+                        effort=profile.get("effort"),
+                    )
                 else:
                     res = default_codex_runner(item["prompt"], reasoning_effort=profile.get("effort") or "low")
                 elapsed = round(time.monotonic() - started, 3)
@@ -690,6 +708,23 @@ def run_coordinated(
     }
 
 
+def _sanitize_feedback(text: str, *roots: Path) -> str:
+    """Strip host absolute paths from test tracebacks before sending feedback to models."""
+    if not text:
+        return ""
+    cleaned = text
+    for r in roots:
+        if r:
+            s = str(r.resolve())
+            cleaned = cleaned.replace(s + "\\", "").replace(s + "/", "").replace(s, "<repo>")
+            cleaned = cleaned.replace(s.replace("\\", "/") + "/", "")
+    home = str(Path.home().resolve())
+    cleaned = cleaned.replace(home, "<home>").replace(home.replace("\\", "/"), "<home>")
+    cleaned = re.sub(r"(?i)[A-Z]:\\[^\s\"'<>|]*?([^\\/\s\"'<>|]+\.py)", r"<workspace>/\1", cleaned)
+    cleaned = re.sub(r"(?i)/(?:home|users)/[^\s\"'<>|]*?/([^/\s\"'<>|]+\.py)", r"<workspace>/\1", cleaned)
+    return cleaned
+
+
 def run_single_repair(
     target: dict,
     integration_wt: str | Path,
@@ -716,7 +751,8 @@ def run_single_repair(
     review_runners = _make_review_runners(runner_map, quotas)
     wt_path = Path(target["worktree_path"]).resolve()
     files = list(target["files"])
-    tail_txt = target.get("output_tail", "")
+    integ_path = Path(integration_wt).resolve()
+    tail_txt = _sanitize_feedback(target.get("output_tail", ""), wt_path, integ_path)
     # Prioritize files mentioned by full path OR filename, while still allowing fixes to any owned file
     focus = [f for f in files if f in tail_txt or Path(f).name in tail_txt] or files
     ordered_for_context = focus + [f for f in files if f not in focus]
@@ -744,7 +780,11 @@ def run_single_repair(
     if runner_map is not None:
         res = runners[agent](prompt)
     elif agent == "Gemini":
-        res = default_gemini_runner(prompt, model=profile.get("model") or duo.MODEL)
+        res = default_gemini_runner(
+            prompt,
+            model=profile.get("model") or duo.MODEL,
+            effort=profile.get("effort"),
+        )
     else:
         res = default_codex_runner(prompt, reasoning_effort=profile.get("effort") or "low")
     elapsed = round(time.monotonic() - started, 3)
@@ -752,7 +792,6 @@ def run_single_repair(
     written = _write_bundle(wt_path, bundle)
     commit_worktree(wt_path, f"T{target['task_id']} {agent} single-turn repair", allowed_files=files)
 
-    integ_path = Path(integration_wt).resolve()
     pkt = build_review_packet(
         integ_path,
         target["source_branch"],

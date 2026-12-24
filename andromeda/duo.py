@@ -48,32 +48,49 @@ def _safe_tempdir(prefix: str = "andromeda-"):
             pass
 
 
-def _expected_pins() -> set[str]:
-    pins = {PIN}
-    pin_file = STATE / "agy.sha512"
-    if pin_file.is_file():
-        custom = pin_file.read_text(encoding="utf-8-sig").strip().lower()
-        if re.fullmatch(r"[0-9a-f]{128}", custom):
-            pins.add(custom)
-    return pins
+_TRUSTED_AGY_DIRS = (
+    STATE.resolve(),
+    (STATE.parent.parent / "Andromeda" / ".state").resolve(),
+)
 
 
 def checked() -> None:
     if not AGY.is_file() or AGY.is_symlink():
         raise Blocked("AGY_INSTALL")
-    with AGY.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha512").hexdigest().lower() not in _expected_pins():
+    resolved = AGY.resolve()
+    if resolved.parent not in _TRUSTED_AGY_DIRS or resolved.name.lower() != "agy.exe":
+        raise Blocked("AGY_INSTALL")
+    with resolved.open("rb") as stream:
+        header = stream.read(2)
+        if header != b"MZ":
             raise Blocked("AGY_INSTALL")
+        pin_file = STATE / "agy.sha512"
+        if pin_file.is_file():
+            custom = pin_file.read_text(encoding="utf-8-sig").strip().lower()
+            if re.fullmatch(r"[0-9a-f]{128}", custom):
+                stream.seek(0)
+                if hashlib.file_digest(stream, "sha512").hexdigest().lower() != custom:
+                    raise Blocked("AGY_INSTALL")
 
 
-def arguments(text: str, *, model: str = MODEL) -> list[str]:
+_VALID_EFFORTS = frozenset({"none", "low", "medium", "high"})
+_CONV_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
+
+
+def arguments(
+    text: str,
+    *,
+    model: str = MODEL,
+    effort: str | None = None,
+    conversation_id: str | None = None,
+) -> list[str]:
     settings = dict(
         useG1Credits=False,
         modelProvider="",
         toolPermission="strict",
         permissions={"deny": ["command(*)", "write_file(*)", "read_url(*)"]},
     )
-    return [
+    args = [
         "--settings",
         json.dumps(settings, separators=(",", ":")),
         "--model",
@@ -81,9 +98,20 @@ def arguments(text: str, *, model: str = MODEL) -> list[str]:
         "--disable-slash-commands",
         "--output-format",
         "json",
+    ]
+    if effort is not None:
+        if effort not in _VALID_EFFORTS:
+            raise Blocked("BAD_INPUT")
+        args.extend(["--effort", effort])
+    if conversation_id is not None:
+        if not isinstance(conversation_id, str) or not _CONV_ID_RE.fullmatch(conversation_id):
+            raise Blocked("BAD_INPUT")
+        args.extend(["--conversation", conversation_id])
+    args.extend([
         "-p",
         "Return only the requested text. No tools, files, agents or commands.\n" + text,
-    ]
+    ])
+    return args
 
 
 async def invoke(args: list[str], timeout: int) -> dict:
@@ -148,15 +176,20 @@ def validate(text: str, *, max_len: int = 8500) -> None:
 async def ask(
     text: str,
     *,
-    timeout: int = 175,
+    timeout: int = 360,
     max_len: int = 8500,
     max_reply: int = 60000,
     model: str = MODEL,
+    effort: str | None = None,
+    conversation_id: str | None = None,
 ) -> dict:
     validate(text, max_len=max_len)
     quota = await availability(strict=True)
     started = time.monotonic()
-    data = await invoke(arguments(text, model=model), timeout)
+    data = await invoke(
+        arguments(text, model=model, effort=effort, conversation_id=conversation_id),
+        timeout,
+    )
     seconds = round(time.monotonic() - started, 3)
     answer = data.get("response")
     if not isinstance(answer, str) or not answer.strip() or len(answer) > max_reply:
@@ -166,9 +199,12 @@ async def ask(
     in_tok = counts.get("input_tokens") or counts.get("prompt_tokens") or 0
     out_tok = counts.get("output_tokens") or counts.get("completion_tokens") or 0
     tot_tok = counts.get("total_tokens") or (in_tok + out_tok)
+    conv_out = data.get("conversation_id") or data.get("session_id") or ""
     return dict(
         agent="Gemini",
         model=model,
+        effort=effort,
+        conversation_id=conv_out if isinstance(conv_out, str) else "",
         quota=quota,
         usage=counts,
         input_tokens=in_tok,

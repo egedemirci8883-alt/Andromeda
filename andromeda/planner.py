@@ -186,7 +186,7 @@ def parse_plan_json(
                 seen_f.add(norm.casefold())
                 files.append(norm)
         claims[owner].extend(files)
-        profile = select_model_profile(owner, domain, difficulty, quotas=quotas)
+        profile = select_model_profile(owner, domain, difficulty, quotas=quotas, files=files)
         tasks.append(
             {
                 "id": idx,
@@ -256,13 +256,13 @@ def build_planner_prompt(
         "You are Andromeda's project planner. Convert the user's Turkish/English request into ONE strict JSON object.\n"
         "RULES:\n"
         "1. Output ONLY valid JSON (no prose outside JSON).\n"
-        "2. Split the work into 1 to 6 clean tasks shared between 'Gemini' and 'Codex'.\n"
+        "2. SINGLE-WAVE TOKEN EFFICIENCY: Prefer EXACTLY 2 balanced parallel tasks (1 for 'Codex' owning core logic/algorithms/server, 1 for 'Gemini' owning UI/data/exporters/tests) with deps: [] so the entire project finishes in ONE parallel wave and pays only ONE CLI startup cost per agent! Only split into 3-4 tasks if the project genuinely exceeds 15 files.\n"
         "3. Every task MUST have disjoint relative file paths (no file or folder overlap between Codex and Gemini, no private files like .env/.state/*.db).\n"
-        "4. Put a complete, exact shared interface contract in project_notes (kind='Sözleşme') so Codex and Gemini can work IN PARALLEL with deps: [] whenever possible!\n"
+        "4. Put a complete, exact shared interface contract in project_notes (kind='Sözleşme') so Codex and Gemini can work IN PARALLEL with deps: []!\n"
         "5. Assign each task an honest difficulty ('simple', 'standard', or 'complex') and domain ('architecture','backend','frontend','integration','docs','general') so Andromeda picks the lowest-token sufficient model.\n"
         f"6. Pick the most appropriate test_preset from: {presets_str} (use 'verilog' for Verilog/SystemVerilog HDL, 'node_test' for Node.js/JS, 'unittest'/'pytest'/'py_compile' for Python, 'none' for HTML/CSS/docs/other).\n"
         "7. Only add global_notes if the user explicitly stated a permanent cross-project rule.\n"
-        "8. Write project_name, goal, notes, task titles, and criteria in Turkish.\n\n"
+        "8. Write concise project_name, goal, notes, task titles, and criteria in Turkish.\n\n"
         + g_lines
         + p_lines
         + "JSON SCHEMA:\n"

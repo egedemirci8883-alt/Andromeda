@@ -2,6 +2,12 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.4.1 · Token optimizasyonu, tek dalga planlama ve canlı kullanım yamaları
+
+* **Tek dalga · 2 büyük paralel blok (`planner.py`):** Planlayıcı projeleri 5–6 ufak parça yerine mümkün olduğunca **1 Codex + 1 Gemini** olarak 2 büyük paralel bloğa böler; her yeni Gemini çağrısındaki ~15,6k sabit açılış girdisini tek sefere indirir.
+* **Gemini `--effort` / `--conversation` ve hafif test/arayüz seçimi (`duo.py`, `leadership.py`, `orchestrator.py`, `studio.py`):** Test, örnek veri ve statik web dosyaları için otomatik `gemini-4-hydrogen-medium` (`--effort low`) seçilir; kısa/öz kod talimatı eklendi.
+* **Canlı kullanım yamaları:** `agy.exe` otomatik güncellemelerine uyumlu `.state/agy.exe` PE doğrulaması, Codex 540 sn / Gemini 420 sn zaman aşımı ve onarım hata metinlerinde host dosya yolu maskelemesi (`_sanitize_feedback`) eklendi.
+
 ## 1.4.0 · Birleşik mimari, hata düzeltmeleri ve Hızlı/Derin mod
 
 * **Hızlı Mod vs Derin İnceleme (`orchestrator.py`, `panel.py`, `leadership.py`):** Varsayılan Hızlı Mod (sıfır ek inceleme tokenı) veya kritik işler için düşük tokenlı modelle (`gemini-4-hydrogen-medium`/`low`, `Codex low`) Derin İnceleme seçimi eklendi; önizlemede karşı inceleyici kotası (`REVIEWER_QUOTA`) önceden denetlenir.

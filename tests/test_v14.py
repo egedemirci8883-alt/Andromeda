@@ -13,10 +13,10 @@ from starlette.testclient import TestClient
 
 from andromeda import duo
 from andromeda.core import Blocked
-from andromeda.leadership import select_review_profile
-from andromeda.orchestrator import build_project_plan, preset_test_cmd, run_coordinated, run_single_repair
+from andromeda.leadership import select_model_profile, select_review_profile
+from andromeda.orchestrator import _sanitize_feedback, build_project_plan, preset_test_cmd, run_coordinated, run_single_repair
 from andromeda.panel import Panel
-from andromeda.planner import apply_plan, draft_plan, init_local_repo
+from andromeda.planner import apply_plan, build_planner_prompt, draft_plan, init_local_repo
 from andromeda.studio import transact
 from andromeda.version import VERSION
 
@@ -94,6 +94,36 @@ class PrivacyAndRoutingV14Tests(unittest.TestCase):
             self.assertTrue((Path(repo) / ".git").exists())
             self.assertTrue((Path(repo) / "README.md").exists())
             self.assertFalse((Path(repo) / "tests" / "test_smoke.py").exists())
+
+    def test_v141_effort_conversation_flags_lightweight_test_routing_and_sanitizer(self):
+        # 1. duo.arguments supports --effort and --conversation and rejects bad inputs
+        args = duo.arguments("merhaba", model="gemini-4-hydrogen-medium", effort="low", conversation_id="conv_12345678")
+        self.assertIn("--effort", args)
+        self.assertEqual(args[args.index("--effort") + 1], "low")
+        self.assertIn("--conversation", args)
+        self.assertEqual(args[args.index("--conversation") + 1], "conv_12345678")
+        with self.assertRaises(Blocked):
+            duo.arguments("x", effort="invalid")
+        with self.assertRaises(Blocked):
+            duo.arguments("x", conversation_id="bad id!")
+
+        # 2. Lightweight file sets (tests/static/sample) route Gemini standard tasks to Hydrogen Medium (effort=low)
+        g_tests = select_model_profile("Gemini", "backend", "standard", files=["tests/test_solver.py", "tests/test_validator.py"])
+        self.assertEqual(g_tests["model"], "gemini-4-hydrogen-medium")
+        self.assertEqual(g_tests["effort"], "low")
+        g_core = select_model_profile("Gemini", "backend", "standard", files=["acilnobet/solver.py"])
+        self.assertEqual(g_core["model"], "gemini-4-neon-medium")
+        self.assertEqual(g_core["effort"], "medium")
+
+        # 3. Planner prompt enforces single-wave 2-block parallel split
+        prompt = build_planner_prompt("AcilNobet uygulaması yap")
+        self.assertIn("EXACTLY 2 balanced parallel tasks", prompt)
+
+        # 4. Feedback path sanitizer strips host absolute paths so repair never hits SECRET_DETECTED
+        raw_tb = r'File "C:\Users\demo\.gemini\scratch\App-worktrees\r1\gemini\tests\test_a.py", line 12'
+        cleaned = _sanitize_feedback(raw_tb, Path(r"C:\Users\demo\.gemini\scratch\App-worktrees\r1\gemini"))
+        duo.validate(cleaned)
+        self.assertNotIn("Users\\demo", cleaned)
 
 
 class CombinedIntegrationAndRepairV14Tests(unittest.TestCase):
@@ -341,7 +371,7 @@ class PanelV14EndToEndTests(unittest.TestCase):
             self.assertTrue(r_ok["ok"])
             self.assertEqual(r_ok["status"], "PROMOTED")
             self.assertTrue((self.repo / "extra.py").exists())
-            self.assertEqual(VERSION, "1.4.0")
+            self.assertEqual(VERSION, "1.4.1")
 
 
 if __name__ == "__main__":

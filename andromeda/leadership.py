@@ -109,6 +109,33 @@ def _min_quota(q: dict | None) -> float | None:
     return min(vals) if vals else None
 
 
+def _is_lightweight_file_set(files: list[str] | None) -> bool:
+    """True when all owned files are tests, sample data, docs, or static web assets."""
+    if not files:
+        return False
+    for f in files:
+        low = str(f).replace("\\", "/").lower()
+        name = low.rsplit("/", 1)[-1]
+        is_light = (
+            "tests/" in low
+            or "/static/" in low
+            or low.startswith("static/")
+            or name.startswith(("test_", "sample_", "mock_", "fixture"))
+            or name.endswith(("_test.py", ".html", ".css", ".md", ".txt", ".json"))
+        )
+        if not is_light:
+            return False
+    return True
+
+
+def _gemini_effort_for(model: str) -> str:
+    if model in ("gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-neon-low"):
+        return "low"
+    if model == "gemini-4-neon-high":
+        return "high"
+    return "medium"
+
+
 def select_model_profile(
     agent: str,
     domain: str = "general",
@@ -116,6 +143,7 @@ def select_model_profile(
     *,
     quotas: dict[str, dict] | None = None,
     override: str | None = None,
+    files: list[str] | None = None,
 ) -> dict:
     """Pick the lowest-token verified model/effort sufficient for (agent, domain, difficulty)."""
     if agent not in AGENTS:
@@ -131,7 +159,7 @@ def select_model_profile(
             return {
                 "agent": "Gemini",
                 "model": clean_ov,
-                "effort": None,
+                "effort": _gemini_effort_for(clean_ov),
                 "label": GEMINI_MODEL_LABELS[clean_ov],
                 "auto": False,
                 "quota_downshift": False,
@@ -153,7 +181,10 @@ def select_model_profile(
             model = "gemini-4-hydrogen-low"
             reason = "Basit/belge görevi için en hafif model seçildi (minimum token)."
         elif difficulty == "standard":
-            if domain in ("frontend", "general"):
+            if _is_lightweight_file_set(files):
+                model = "gemini-4-hydrogen-medium"
+                reason = "Test, örnek veri veya statik arayüz dosyaları için düşük tokenlı Hydrogen Medium seçildi."
+            elif domain in ("frontend", "general"):
                 model = "gemini-4-neon-low"
                 reason = "Orta zorlukta arayüz/genel görev için düşük düşünme seviyesi seçildi."
             else:
@@ -163,6 +194,10 @@ def select_model_profile(
                 model = "gemini-4-neon-low"
                 quota_downshift = True
                 reason = "Gemini kotası %25 altında; kota korumak için Neon Low seçildi."
+            elif conserve and model == "gemini-4-hydrogen-medium":
+                model = "gemini-4-hydrogen-low"
+                quota_downshift = True
+                reason = "Gemini kotası %25 altında; kota korumak için Hydrogen Low seçildi."
         else:
             if domain in ("architecture", "integration", "backend"):
                 model = "gemini-4-neon-high"
@@ -177,7 +212,7 @@ def select_model_profile(
         return {
             "agent": "Gemini",
             "model": model,
-            "effort": None,
+            "effort": _gemini_effort_for(model),
             "label": GEMINI_MODEL_LABELS[model],
             "auto": True,
             "quota_downshift": quota_downshift,
@@ -217,7 +252,7 @@ def select_review_profile(reviewer: str, *, quotas: dict[str, dict] | None = Non
         return {
             "agent": "Gemini",
             "model": model,
-            "effort": None,
+            "effort": "low",
             "label": GEMINI_MODEL_LABELS[model],
             "auto": True,
             "quota_downshift": conserve,

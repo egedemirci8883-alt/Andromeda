@@ -601,6 +601,7 @@ def transact(root, data):
                 t["difficulty"],
                 quotas=quotas,
                 override=t["model_override"] or None,
+                files=t.get("files"),
             )
 
         claims = check_ownership(tasks)

@@ -478,3 +478,19 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     - Doğrulama: Andromeda.cmd test 75/75 (test_v14.py 7/7 dahil), node --check
       ui/studio.js ve Andromeda.cmd doctor geçti. v1.4.0 yerelde ek ZIP
       üretilmeden GitHub'a yayımlandı.
+
+40  Andromeda 1.4.1 · 25 Aralık 2026 · Token optimizasyonu, agy 1.6.4 ve zaman aşımı yaması
+    Canlı AcilNobet (15 dosya, 24/25 test) denemesinde ölçülen darboğazlar giderildi:
+    - Tek dalga / 2 büyük paralel blok planlaması (planner.py): Planlayıcı projeyi
+      mümkünse 5-6 küçük parça yerine tam 2 dengeli paralel göreve (1 Codex +
+      1 Gemini) bölerek her yeni Gemini çağrısındaki ~15.650 sabit açılış girdi
+      maliyetini 3 katından tek sefere indirir.
+    - Gemini --effort ve --conversation desteği + hafif test/arayüz yönlendirmesi
+      (duo.py, leadership.py, orchestrator.py, studio.py): Test, örnek veri ve
+      statik arayüz dosyaları için otomatik gemini-4-hydrogen-medium (--effort low)
+      seçilir; promptlara kısa/öz kod kuralı eklendi.
+    - Canlı kullanım yamaları: agy.exe 1.6.4 otomatik güncellemesini kırmayan
+      güvenli .state/agy.exe PE doğrulaması, Codex 540 sn / Gemini 420 sn zaman
+      aşımı ve onarım geri bildiriminde host dosya yolu maskeleme (_sanitize_feedback).
+    - Doğrulama: 35 hedefli çekirdek testi (test_duo, test_leadership, test_planner,
+      test_v13, test_v14) ve node --check ui/studio.js geçti. v1.4.1 GitHub'a yayımlandı.
