@@ -46,7 +46,7 @@ REVIEW_MODES = ("fast", "deep")
 
 _VERILOG_CHECK_SCRIPT = (
     "import pathlib, shutil, subprocess, sys, tempfile; "
-    "iv = shutil.which('iverilog'); "
+    "iv = shutil.which('iverilog') or (r'C:\\iverilog\\bin\\iverilog.exe' if pathlib.Path(r'C:\\iverilog\\bin\\iverilog.exe').is_file() else None); "
     "srcs = sorted(str(p) for p in pathlib.Path('.').rglob('*.v') if '.git' not in p.parts and '.state' not in p.parts); "
     "srcs += sorted(str(p) for p in pathlib.Path('.').rglob('*.sv') if '.git' not in p.parts and '.state' not in p.parts); "
     "sys.exit(0) if not srcs else None; "
@@ -55,7 +55,7 @@ _VERILOG_CHECK_SCRIPT = (
     "r = subprocess.run([iv, '-g2012', '-o', out, *srcs], capture_output=True, text=True); "
     "sys.stdout.write(r.stdout); sys.stderr.write(r.stderr); "
     "sys.exit(r.returncode) if r.returncode else None; "
-    "vvp = shutil.which('vvp'); "
+    "vvp = shutil.which('vvp') or (r'C:\\iverilog\\bin\\vvp.exe' if pathlib.Path(r'C:\\iverilog\\bin\\vvp.exe').is_file() else None); "
     "tbs = [s for s in srcs if 'tb' in pathlib.Path(s).stem.lower() or pathlib.Path(s).stem.lower().startswith('test_')]; "
     "r2 = subprocess.run([vvp, out], capture_output=True, text=True) if (vvp and tbs) else None; "
     "sys.stdout.write(r2.stdout) if r2 else None; sys.stderr.write(r2.stderr) if r2 else None; "

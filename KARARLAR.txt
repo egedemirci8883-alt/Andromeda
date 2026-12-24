@@ -494,3 +494,21 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
       aşımı ve onarım geri bildiriminde host dosya yolu maskeleme (_sanitize_feedback).
     - Doğrulama: 35 hedefli çekirdek testi (test_duo, test_leadership, test_planner,
       test_v13, test_v14) ve node --check ui/studio.js geçti. v1.4.1 GitHub'a yayımlandı.
+
+41  PulsaFPGA 1.4.1 RTL / FPGA 3'lü Karşılaştırması · 25 Aralık 2026
+    Icarus Verilog 12 (iverilog -g2012 + vvp) ile 10 modüllü sentezlenebilir
+    Verilog-2012 FPGA DSP & sensör izleme çekirdeği (sat_mac, fir4_filter,
+    iq_mag, cfar_detect, ab_tracker, crc16_ccitt, sync_fifo, priority_arbiter,
+    frame_packer, sensor_dsp_top) üç yöntemle canlı ölçüldü (ek ücret $0):
+    - Andromeda 1.4.1 Paralel (Hızlı Mod · Codex 5 || Gemini 5): 239/239 (10/10),
+      99,64 sn (en hızlı), Codex 15.465 (net 7.913, çıktı 2.407) + Gemini 32.073
+      = 47.538 toplam token; kota Codex -1/0, Gemini -1/0.
+    - Yalnız Codex (low): 239/239 (10/10), 120,66 sn, 18.792 Codex tokenı
+      (net 11.240, çıktı 5.757); kota Codex -1/0.
+    - Yalnız Gemini (Neon Medium): 239/239 (10/10), 116,27 sn, 38.242 Gemini
+      tokenı (çıktı 19.785); kota Gemini -2/-1.
+    Andromeda tek dalga 2 blok mimarisiyle her iki tekil modelden daha hızlı
+    (%17,42 Codex'e, %14,30 Gemini'ye göre) tamamlandı; Codex çıktı tokenını
+    %58,19 (net %29,60), Gemini kotasını yarı yarıya azalttı. Ayrıntılar ve
+    tekrarlanabilir RTL/testbench dosyaları PULSAFPGA-14.md ve
+    examples/pulsa_fpga/ altında GitHub'a yüklendi.

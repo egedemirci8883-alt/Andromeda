@@ -21,6 +21,7 @@ Andromeda 1.4, **Codex** ve **Gemini (Antigravity)** aboneliklerini ek ücretli 
 - Çevrimdışı birim ve geçici Git depo testleri: `Andromeda.cmd test` (**75 test**)
 
 ## Ölçüm Raporları ve Kayıtlar
+- [PulsaFPGA 1.4.1 RTL / FPGA 3’lü karşılaştırması (10 Verilog modülü, 239 simülasyon kontrolü)](PULSAFPGA-14.md)
 - [RotaCold 1.3 karşılaştırması](ROTACOLD-13.md) · [KervanGrid 1.0 karşılaştırması (24 modül, 1.716 test)](KERVANGRID-10.md)
 - [RasatNet 0.8 ölçümü](RASATNET-08.md) · [RasatNet 0.7 ölçümü](RASATNET.md) · [PazarLab 0.6 ölçümü](PAZARLAB-06.md) · [0.5 yönlendirme ölçümü](BENCHMARK.md)
 - [Karar Defteri](KARARLAR.txt) · [Sürüm Geçmişi](CHANGELOG.md) · [Devir Özeti](DEVIR.md)
