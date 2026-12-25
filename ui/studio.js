@@ -50,7 +50,11 @@ const errors={
  AGY_FAILED:'Gemini yanıtı alınamadı veya zaman aşımına uğradı.',
  CODEX_FAILED:'Codex çalışması tamamlanamadı.',
  EMPTY_RESPONSE:'Model boş yanıt döndürdü.',
- BAD_BUNDLE_FORMAT:'Model beklenen dosya blok biçiminde çıktı üretmedi.',
+ BAD_BUNDLE_FORMAT:'Model beklenen dosya veya yama blok biçiminde çıktı üretmedi.',
+ BAD_PATCH_FORMAT:'Cerrahi yama (PATCH) bloğu biçimi geçersiz.',
+ AMBIGUOUS_PATCH:'Aranan kod parçası dosyada birden fazla yerde bulundu; yama belirsiz.',
+ PATCH_MISMATCH:'Cerrahi yama hedef satırlarla eşleşmedi; mevcut dosya korundu.',
+ PATCH_TARGET_MISSING:'Yama uygulanacak hedef dosya çalışma alanında bulunamadı.',
  MISSING_OWNED_FILES:'Model göreve atanmış tüm dosyaları üretmedi.',
  OWNERSHIP_VIOLATION:'Model kendisine atanmamış bir dosyaya yazmaya çalıştı.',
  CONTEXT_TOO_LARGE:'Mevcut sahipli dosyalar bağlam sınırını (24–32 KB) aşıyor; görevi daha küçük dosyalara böl.',
@@ -470,7 +474,8 @@ function liveRunnerBox(p){
    const mdl=tk?.model_label?(' ['+tk.model_label+']'):'';
    const roleLbl=st?(' (T'+st.task_id+')'):' (İnceleyici)';
    const revNote=tk?.review_tokens?(' · inceleme '+tk.review_tokens.toLocaleString('tr-TR')):'';
-   const detail=tk?('girdi '+(tk.input_tokens||0).toLocaleString('tr-TR')+(tk.cached_input_tokens?' (önbellek '+tk.cached_input_tokens.toLocaleString('tr-TR')+')':'')+' · çıktı '+(tk.output_tokens||0).toLocaleString('tr-TR')+' · toplam '+(tk.total_tokens||0).toLocaleString('tr-TR')+revNote+(st?.seconds?' · '+st.seconds+' sn':'')):(st?.reason||'Durum: '+(st?.status||'-'));
+   const thkNote=tk?.thinking_tokens?(' (düşünme '+tk.thinking_tokens.toLocaleString('tr-TR')+')'):'';
+   const detail=tk?('girdi '+(tk.input_tokens||0).toLocaleString('tr-TR')+(tk.cached_input_tokens?' (önbellek '+tk.cached_input_tokens.toLocaleString('tr-TR')+')':'')+' · çıktı '+(tk.output_tokens||0).toLocaleString('tr-TR')+thkNote+' · toplam '+(tk.total_tokens||0).toLocaleString('tr-TR')+revNote+(st?.seconds?' · '+st.seconds+' sn':'')):(st?.reason||'Durum: '+(st?.status||'-'));
    r.append(el('p','',ag+roleLbl+mdl+': '+detail))
   }
   for(const rev of liveRun.reviews||[]){

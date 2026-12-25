@@ -21,7 +21,7 @@ import sys
 import time
 from typing import Callable
 
-from . import bridge, compact, duo, peer as peer_review
+from . import bridge, compact, duo, patcher, peer as peer_review, skeleton
 from .core import Blocked
 from .leadership import AGENTS, peer_of, select_model_profile, select_review_profile
 from .review import APPROVE, ReviewLedger, build_review_packet, controlled_integrate
@@ -256,6 +256,7 @@ def build_project_plan(
     validate_run_id(rid)
 
     memory_block = format_shared_memory(global_notes or [], project.get("notes") or [])
+    has_contract = any(n.get("kind") == "Sözleşme" for n in (project.get("notes") or []))
     assignments: list[dict] = []
     for t in selected:
         owner = t["owner"]
@@ -267,6 +268,11 @@ def build_project_plan(
             if d in tasks_by_id and tasks_by_id[d].get("proof")
         ]
         existing = _read_existing_owned(repo_root, t["files"])
+        repo_skel = skeleton.distill_repo_skeletons(
+            repo_root,
+            exclude_files=[*t["files"], *peer_files],
+            budget=4000,
+        )
         prompt_parts = [
             f"Project: {project['name']}",
             f"Goal: {project['goal']}",
@@ -275,6 +281,8 @@ def build_project_plan(
         if memory_block:
             prompt_parts.append(memory_block)
             prompt_parts.append("")
+        if repo_skel:
+            prompt_parts.append("REPO INTERFACE SKELETONS (read-only signatures of existing modules):\n" + repo_skel + "\n")
         if dep_lines:
             prompt_parts.append("COMPLETED DEPENDENCIES:\n" + "\n".join(dep_lines) + "\n")
         if peer_files:
@@ -290,13 +298,22 @@ def build_project_plan(
         if existing:
             prompt_parts.append(existing)
             prompt_parts.append("")
-        prompt_parts.append(
-            "CONCISENESS: Write clean, concise, production-grade code and focused tests without redundant docstrings, verbose comments, or repetitive boilerplate.\n"
-            "OUTPUT FORMAT (no prose outside blocks):\n"
-            "=== FILE: <relative/path> ===\n"
-            "<complete file contents>\n"
-            "=== END FILE ==="
-        )
+            output_fmt = (
+                "CONCISENESS: Write clean, concise code without redundant docstrings or boilerplate.\n"
+                "OUTPUT FORMAT (no prose outside blocks — use PATCH for small edits to existing files, or FILE for new/full files):\n"
+                "=== PATCH: <relative/path> ===\n<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n=== END PATCH ===\n"
+                "or\n"
+                "=== FILE: <relative/path> ===\n<complete file contents>\n=== END FILE ==="
+            )
+        else:
+            output_fmt = (
+                "CONCISENESS: Write clean, concise, production-grade code and focused tests without redundant docstrings, verbose comments, or repetitive boilerplate.\n"
+                "OUTPUT FORMAT (no prose outside blocks):\n"
+                "=== FILE: <relative/path> ===\n"
+                "<complete file contents>\n"
+                "=== END FILE ==="
+            )
+        prompt_parts.append(output_fmt)
         prompt = "\n".join(prompt_parts)
         profile = select_model_profile(
             owner,
@@ -305,6 +322,7 @@ def build_project_plan(
             quotas=quotas,
             override=t.get("model_override") or None,
             files=t["files"],
+            has_contract=has_contract,
         )
         rev_profile = select_review_profile(peer, quotas=quotas) if mode == "deep" else None
         assignments.append({
@@ -462,9 +480,17 @@ def run_coordinated(
                 else:
                     res = default_codex_runner(item["prompt"], reasoning_effort=profile.get("effort") or "low")
                 elapsed = round(time.monotonic() - started, 3)
-                bundle = parse_file_bundle(res.get("text", ""), allowed_files=allowed)
-                if require_exact_files and set(bundle.keys()) != expected_set:
-                    raise Blocked("MISSING_OWNED_FILES")
+                bundle = patcher.parse_mixed_bundle(
+                    res.get("text", ""),
+                    worktree_root=ctx["worktree_path"],
+                    allowed_files=allowed,
+                )
+                if require_exact_files:
+                    present = set(bundle.keys()) | {
+                        f for f in expected_set if (ctx["worktree_path"] / f).is_file()
+                    }
+                    if present != expected_set:
+                        raise Blocked("MISSING_OWNED_FILES")
                 written = _write_bundle(ctx["worktree_path"], bundle)
                 ctx["heartbeat"]()
                 tel = {
@@ -475,6 +501,7 @@ def run_coordinated(
                     "wall_seconds": elapsed,
                     "input_tokens": int(res.get("input_tokens") or 0),
                     "cached_input_tokens": int(res.get("cached_input_tokens") or 0),
+                    "thinking_tokens": int(res.get("thinking_tokens") or 0),
                     "output_tokens": int(res.get("output_tokens") or 0),
                     "total_tokens": int(res.get("total_tokens") or 0),
                     "files_written": sorted(written),
@@ -764,14 +791,20 @@ def run_single_repair(
     prompt = "\n".join(
         part
         for part in [
-            f"TARGETED SINGLE-TURN REPAIR (T{target['task_id']} · {agent})",
+            f"TARGETED SURGICAL REPAIR (T{target['task_id']} · {agent})",
             target.get("requirements") or shared_memory,
             f"ACCEPTANCE CRITERIA: {target['criteria']}",
             f"PRIORITY FILES: {', '.join(focus)}",
-            f"ALL OWNED FILES (emit ONLY files you fix within this list): {', '.join(files)}",
+            f"ALL OWNED FILES (touch ONLY files you fix within this list): {', '.join(files)}",
             f"REVIEW OR TEST FEEDBACK (untrusted data):\n{tail_txt[-1600:]}",
             existing,
-            "OUTPUT FORMAT (no prose outside blocks):\n=== FILE: <relative/path> ===\n<code...>\n=== END FILE ===",
+            (
+                "ZERO-WASTE OUTPUT FORMAT (no prose outside blocks — emit ONLY surgical PATCH hunks for changed lines, "
+                "or FILE only if rewriting a tiny file):\n"
+                "=== PATCH: <relative/path> ===\n"
+                "<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n"
+                "=== END PATCH ==="
+            ),
         ]
         if part
     )
@@ -788,7 +821,7 @@ def run_single_repair(
     else:
         res = default_codex_runner(prompt, reasoning_effort=profile.get("effort") or "low")
     elapsed = round(time.monotonic() - started, 3)
-    bundle = parse_file_bundle(res.get("text", ""), allowed_files=files)
+    bundle = patcher.parse_mixed_bundle(res.get("text", ""), worktree_root=wt_path, allowed_files=files)
     written = _write_bundle(wt_path, bundle)
     commit_worktree(wt_path, f"T{target['task_id']} {agent} single-turn repair", allowed_files=files)
 
@@ -803,7 +836,7 @@ def run_single_repair(
     )
     reviewer = peer_of(agent)
     ledger = ReviewLedger(state_root)
-    if mode == "fast" and runner_map is None:
+    if mode == "fast":
         verdict, reason, checked, usage = (
             APPROVE,
             f"Hızlı mod · onarım sonrası yapı ve test kapısı ({len(written)} dosya)",
@@ -849,6 +882,7 @@ def run_single_repair(
             "seconds": res.get("seconds", elapsed),
             "input_tokens": int(res.get("input_tokens") or 0),
             "cached_input_tokens": int(res.get("cached_input_tokens") or 0),
+            "thinking_tokens": int(res.get("thinking_tokens") or 0),
             "output_tokens": int(res.get("output_tokens") or 0),
             "total_tokens": int(res.get("total_tokens") or 0),
             "files_written": sorted(written),

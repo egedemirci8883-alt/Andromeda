@@ -144,6 +144,7 @@ def select_model_profile(
     quotas: dict[str, dict] | None = None,
     override: str | None = None,
     files: list[str] | None = None,
+    has_contract: bool = False,
 ) -> dict:
     """Pick the lowest-token verified model/effort sufficient for (agent, domain, difficulty)."""
     if agent not in AGENTS:
@@ -182,11 +183,15 @@ def select_model_profile(
             reason = "Basit/belge görevi için en hafif model seçildi (minimum token)."
         elif difficulty == "standard":
             if _is_lightweight_file_set(files):
-                model = "gemini-4-hydrogen-medium"
-                reason = "Test, örnek veri veya statik arayüz dosyaları için düşük tokenlı Hydrogen Medium seçildi."
-            elif domain in ("frontend", "general"):
+                model = "gemini-4-hydrogen-low"
+                reason = "Test, örnek veri veya statik arayüz dosyaları için en düşük düşünme vergili Hydrogen Low seçildi."
+            elif has_contract or domain in ("frontend", "general"):
                 model = "gemini-4-neon-low"
-                reason = "Orta zorlukta arayüz/genel görev için düşük düşünme seviyesi seçildi."
+                reason = (
+                    "Ortak sözleşme tanımlı olduğu için düşük düşünme vergili Neon Low seçildi."
+                    if has_contract and domain not in ("frontend", "general")
+                    else "Orta zorlukta arayüz/genel görev için düşük düşünme seviyesi seçildi."
+                )
             else:
                 model = "gemini-4-neon-medium"
                 reason = "Orta zorlukta arka uç/entegrasyon görevi için dengeli Neon Medium seçildi."
@@ -194,10 +199,10 @@ def select_model_profile(
                 model = "gemini-4-neon-low"
                 quota_downshift = True
                 reason = "Gemini kotası %25 altında; kota korumak için Neon Low seçildi."
-            elif conserve and model == "gemini-4-hydrogen-medium":
-                model = "gemini-4-hydrogen-low"
+            elif conserve and model == "gemini-4-neon-low" and has_contract:
+                model = "gemini-4-hydrogen-medium"
                 quota_downshift = True
-                reason = "Gemini kotası %25 altında; kota korumak için Hydrogen Low seçildi."
+                reason = "Gemini kotası %25 altında; sözleşmeli görev için Hydrogen Medium’a düşürüldü."
         else:
             if domain in ("architecture", "integration", "backend"):
                 model = "gemini-4-neon-high"

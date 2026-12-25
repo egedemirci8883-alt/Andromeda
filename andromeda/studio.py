@@ -527,6 +527,7 @@ def transact(root, data):
                         "review_tokens": int(t_ag.get("review_tokens") or 0),
                         "input_tokens": int(t_ag.get("input_tokens") or 0),
                         "cached_input_tokens": int(t_ag.get("cached_input_tokens") or 0),
+                        "thinking_tokens": int(t_ag.get("thinking_tokens") or 0),
                         "output_tokens": int(t_ag.get("output_tokens") or 0),
                         "total_tokens": int(t_ag.get("total_tokens") or 0),
                         "seconds": float(t_ag.get("seconds") or 0.0),
@@ -587,6 +588,7 @@ def transact(root, data):
                 "FROM projects ORDER BY id DESC"
             )
         ]
+        has_contract = any(n.get("kind") == "Sözleşme" for n in p.get("notes", []))
         for t in tasks:
             t.setdefault("files", [])
             t.setdefault("domain", "general")
@@ -602,6 +604,7 @@ def transact(root, data):
                 quotas=quotas,
                 override=t["model_override"] or None,
                 files=t.get("files"),
+                has_contract=has_contract,
             )
 
         claims = check_ownership(tasks)

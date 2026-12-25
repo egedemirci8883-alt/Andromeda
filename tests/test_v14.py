@@ -96,24 +96,24 @@ class PrivacyAndRoutingV14Tests(unittest.TestCase):
             self.assertFalse((Path(repo) / "tests" / "test_smoke.py").exists())
 
     def test_v141_effort_conversation_flags_lightweight_test_routing_and_sanitizer(self):
-        # 1. duo.arguments supports --effort and --conversation and rejects bad inputs
-        args = duo.arguments("merhaba", model="gemini-4-hydrogen-medium", effort="low", conversation_id="conv_12345678")
+        # 1. duo.arguments emits --effort on base models, suppresses conflicting --effort on suffixed models
+        args = duo.arguments("merhaba", model="gemini-4-hydrogen", effort="low", conversation_id="conv_12345678")
         self.assertIn("--effort", args)
         self.assertEqual(args[args.index("--effort") + 1], "low")
         self.assertIn("--conversation", args)
         self.assertEqual(args[args.index("--conversation") + 1], "conv_12345678")
+        suffixed = duo.arguments("merhaba", model="gemini-4-hydrogen-medium", effort="low")
+        self.assertNotIn("--effort", suffixed)
         with self.assertRaises(Blocked):
             duo.arguments("x", effort="invalid")
         with self.assertRaises(Blocked):
             duo.arguments("x", conversation_id="bad id!")
 
-        # 2. Lightweight file sets (tests/static/sample) route Gemini standard tasks to Hydrogen Medium (effort=low)
+        # 2. Lightweight file sets (tests/static/sample) route Gemini standard tasks to Hydrogen Low
         g_tests = select_model_profile("Gemini", "backend", "standard", files=["tests/test_solver.py", "tests/test_validator.py"])
-        self.assertEqual(g_tests["model"], "gemini-4-hydrogen-medium")
-        self.assertEqual(g_tests["effort"], "low")
+        self.assertEqual(g_tests["model"], "gemini-4-hydrogen-low")
         g_core = select_model_profile("Gemini", "backend", "standard", files=["acilnobet/solver.py"])
         self.assertEqual(g_core["model"], "gemini-4-neon-medium")
-        self.assertEqual(g_core["effort"], "medium")
 
         # 3. Planner prompt enforces single-wave 2-block parallel split
         prompt = build_planner_prompt("AcilNobet uygulaması yap")
@@ -371,7 +371,7 @@ class PanelV14EndToEndTests(unittest.TestCase):
             self.assertTrue(r_ok["ok"])
             self.assertEqual(r_ok["status"], "PROMOTED")
             self.assertTrue((self.repo / "extra.py").exists())
-            self.assertEqual(VERSION, "1.4.1")
+            self.assertEqual(VERSION, "1.5.0")
 
 
 if __name__ == "__main__":

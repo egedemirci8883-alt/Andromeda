@@ -77,6 +77,9 @@ _VALID_EFFORTS = frozenset({"none", "low", "medium", "high"})
 _CONV_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 
 
+_EFFORT_SUFFIXES = ("-low", "-medium", "-high", "-xhigh")
+
+
 def arguments(
     text: str,
     *,
@@ -102,7 +105,9 @@ def arguments(
     if effort is not None:
         if effort not in _VALID_EFFORTS:
             raise Blocked("BAD_INPUT")
-        args.extend(["--effort", effort])
+        # agy model IDs ending in -low/-medium/-high/-xhigh already encode effort and reject a mismatched --effort flag
+        if not model.endswith(_EFFORT_SUFFIXES):
+            args.extend(["--effort", effort])
     if conversation_id is not None:
         if not isinstance(conversation_id, str) or not _CONV_ID_RE.fullmatch(conversation_id):
             raise Blocked("BAD_INPUT")
@@ -197,6 +202,8 @@ async def ask(
     usage = data.get("usage") or {}
     counts = {k: v for k, v in usage.items() if type(v) is int}
     in_tok = counts.get("input_tokens") or counts.get("prompt_tokens") or 0
+    cached_tok = counts.get("cache_read_tokens") or counts.get("cached_input_tokens") or 0
+    think_tok = counts.get("thinking_tokens") or 0
     out_tok = counts.get("output_tokens") or counts.get("completion_tokens") or 0
     tot_tok = counts.get("total_tokens") or (in_tok + out_tok)
     conv_out = data.get("conversation_id") or data.get("session_id") or ""
@@ -208,6 +215,8 @@ async def ask(
         quota=quota,
         usage=counts,
         input_tokens=in_tok,
+        cached_input_tokens=cached_tok,
+        thinking_tokens=think_tok,
         output_tokens=out_tok,
         total_tokens=tot_tok,
         seconds=seconds,

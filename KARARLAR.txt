@@ -512,3 +512,28 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     %58,19 (net %29,60), Gemini kotasını yarı yarıya azalttı. Ayrıntılar ve
     tekrarlanabilir RTL/testbench dosyaları PULSAFPGA-14.md ve
     examples/pulsa_fpga/ altında GitHub'a yüklendi.
+
+42  Andromeda 1.5.0 · 25 Aralık 2026 · Sıfır İsraf Motoru (AST İskelet + Cerrahi PATCH + Sözleşmeli Yönlendirme)
+    Kullanıcı isteğiyle yeni özellik yerine doğrudan token ve süre israfını
+    kıran üç yapısal optimizasyon eklendi ve canlı PulsaFPGA üzerinde doğrulandı:
+    - Deneysel agy.exe bulguları: --model *-low/medium/high soneklerinin ayrı
+      --effort bayrağıyla çakıştığı ve --conversation tekrarının print modunda
+      cache_read_tokens=0 ile kümülatif girdiyi ikiye katladığı ölçüldü; duo.py
+      sonekli modellerde çakışan --effort bayrağını bastıracak ve thinking_tokens
+      ile cache_read_tokens sayaçlarını kaydedecek şekilde güncellendi.
+    - Sıfır tokenlı AST & Verilog İskelet Damıtıcısı (andromeda/skeleton.py):
+      Python ast ve Verilog module port ayrıştırıcısıyla mevcut modül gövdelerini
+      %80-95 sıkıştırarak yalnız kesin imzaları sonraki dalgalara aktarır.
+    - Cerrahi Yama Motoru (andromeda/patcher.py): === PATCH === (<<< SEARCH ...
+      === ... >>> REPLACE) ve === FILE === karma paket ayrıştırıcısı eklendi.
+      Canlı sat_mac.v onarımında tüm bloğu baştan yazmak (2.407 çıktı tokenı,
+      55,84 sn) yerine yalnız 44 çıktı tokenı ve 5,70 sn model süresiyle (toplam
+      10,34 sn) 50/50 doğrulama sağladı (-%98,17 çıktı tokenı).
+    - Sözleşme Farkındalıklı Yönlendirme (leadership.py has_contract=True):
+      Projede Sözleşme kaydı varsa orta zorlukta Gemini görevi otomatik Neon Low
+      (test/veri/statik dosyalarda Hydrogen Low) seçer. Canlı PulsaFPGA (10 modül,
+      239 kontrol) koşusunda 239/239 doğrulukla toplam süre 99,64 sn -> 72,39 sn'ye
+      indi (Yalnız Codex'ten %40,00, Yalnız Gemini'den %37,74, 1.4.1'den %27,35
+      daha hızlı; birleşik çıktı tokenı 16.002 -> 11.493, -%28,18).
+    - Doğrulama: 79 yerel test (test_v15.py dahil) ve node --check ui/studio.js
+      geçti. v1.5.0 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.

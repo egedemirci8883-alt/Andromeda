@@ -290,7 +290,7 @@ class PanelAutoPlannerEndToEndTests(unittest.TestCase):
             self.assertEqual(len(prev["assignments"]), 2)
             self.assertTrue(prev["quota_ok"])
             by_agent = {a["agent"]: a for a in prev["assignments"]}
-            self.assertEqual(by_agent["Gemini"]["model_profile"]["model"], "gemini-4-neon-medium")
+            self.assertEqual(by_agent["Gemini"]["model_profile"]["model"], "gemini-4-neon-low")
             self.assertEqual(by_agent["Codex"]["model_profile"]["effort"], "low")
 
 

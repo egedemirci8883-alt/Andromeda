@@ -2,6 +2,26 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.5.0 · Sıfır İsraf Motoru (AST İskelet, Cerrahi PATCH ve Sözleşmeli Yönlendirme)
+
+Yeni arayüz düğmeleri eklemek yerine doğrudan **çıktı tokenı, bağlam şişmesi ve paralel bekleme israfını** ortadan kaldıran üç yapısal motor iyileştirmesi yapıldı ve 10 modüllü sentezlenebilir Verilog-2012 **PulsaFPGA** (239 saat-vuruş kontrolü) üzerinde canlı doğrulandı:
+
+* **1. Cerrahi `=== PATCH ===` Yama Motoru (`andromeda/patcher.py`, `andromeda/orchestrator.py`, `ui/studio.js`):**
+  * Onarım (`run_single_repair`) ve mevcut dosya güncellemelerinde yüzlerce satırlık dosyayı baştan üretmek yerine yalnızca değişen satırları `<<< SEARCH ... === ... >>> REPLACE` bloklarıyla uygulayan `apply_hunks` ve `=== FILE ===` ile tam uyumlu karma paket ayrıştırıcısı (`parse_mixed_bundle`) eklendi.
+  * Tekil eşleşme zorunluluğu (`PATCH_AMBIGUOUS`), bulunamayan blok koruması (`PATCH_NOT_FOUND`), bozuk ayraç denetimi, özel dosya/yol dışına çıkma engeli ve dosya sahipliği korumaları Türkçe hata mesajlarıyla bağlandı.
+  * Hızlı Mod (`mode="fast"`) onarımlarında gereksiz karşı model inceleme çağrısını sıfırlayan koşul düzeltildi.
+  * **Canlı Onarım Ölçümü (`rtl/sat_mac.v`):** Çıktı tokenı **`2.407 → 44` token (-%98,17)**, model üretim süresi **`55,84 sn → 5,70 sn` (-%89,79)**, Git + `iverilog` + `vvp` dahil uçtan uca onarım **`10,34 sn`** (`50/50` geçti, çalışan diğer satırlara dokunulmadı).
+* **2. Sıfır Tokenlı AST & Verilog Arayüz İskelet Damıtıcısı (`andromeda/skeleton.py`, `andromeda/orchestrator.py`):**
+  * `distill_python` (Python `ast` ile sınıf/fonksiyon imzaları, tip ipuçları, sabitler; gövdeler `...`) ve `distill_verilog` (Verilog/SystemVerilog `module #(...) (...)` port, yön, genişlik ve `parameter`/`localparam` bildirimleri) eklendi.
+  * `distill_repo_skeletons` çok dalgalı projelerde depodaki mevcut modülleri **0 LLM tokenı** harcayarak **%80–95** sıkıştırır ve görev istemine otomatik ekler; ajanın kendi hedef dosyalarını, testleri ve özel dizinleri dışarıda bırakır.
+* **3. Sözleşme Farkındalıklı Düşük Düşünme Yönlendirmesi & Düşünme Telemetrisi (`andromeda/leadership.py`, `andromeda/duo.py`, `andromeda/studio.py`, `ui/studio.js`):**
+  * Proje ortak hafızasında açık `Sözleşme` bulunduğunda (`has_contract=True`) mimari belirsizlik ortadan kalktığı için standart Gemini görevleri `gemini-4-neon-medium` yerine otomatik `gemini-4-neon-low`’a, test/örnek veri/statik arayüz görevleri `gemini-4-hydrogen-low`’a yönlendirilir.
+  * Sonekli Antigravity model kimliklerinde (`-low/-medium/-high/-xhigh`) çakışan `--effort` bayrağı otomatik bastırılır; `thinking_tokens` ve `cache_read_tokens` (`cached_input_tokens`) ayrıştırılıp koşu geçmişine ve canlı arayüze (`düşünme X`) yansıtılır.
+* **Canlı [PulsaFPGA](PULSAFPGA-14.md) Öncesi / Sonrası Sonuçları (10 Modül · 239 Kontrol):**
+  * Doğruluk **10/10 modül, 239/239 (%100)** korundu; toplam süre **`99,64 sn → 72,39 sn` (-%27,35)** düzeyine indi (Yalnız Codex `120,66 sn`’den **%40,00**, Yalnız Gemini `116,27 sn`’den **%37,74** daha hızlı).
+  * Paralel duvar süresi dengesi: Codex `59,47 sn` ∥ Gemini `62,30 sn` (**%95+** eşzamanlı verim); Gemini çıktı tokenı `13.595 → 9.067` (**-%33,31**, Yalnız Gemini `19.785`’e göre **-%54,17**), birleşik çıktı tokenı `16.002 → 11.493` (**-%28,18**) azaldı.
+* **Doğrulama:** Yeni `tests/test_v15.py` dahil **79/79** çevrimdışı birim/entegrasyon testi ve `node --check ui/studio.js` geçti.
+
 ## 1.4.1 · Token optimizasyonu, tek dalga planlama ve canlı kullanım yamaları
 
 * **Tek dalga · 2 büyük paralel blok (`planner.py`):** Planlayıcı projeleri 5–6 ufak parça yerine mümkün olduğunca **1 Codex + 1 Gemini** olarak 2 büyük paralel bloğa böler; her yeni Gemini çağrısındaki ~15,6k sabit açılış girdisini tek sefere indirir.
