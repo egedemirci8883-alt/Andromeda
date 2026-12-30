@@ -147,6 +147,10 @@ def parse_plan_json(
             if et.get("state") not in ("done", "cancelled"):
                 claims[et["owner"]].extend(et.get("files", []))
 
+    has_contract = any(n["kind"] == "Sözleşme" for n in project_notes) or (
+        append_mode and any(n.get("kind") == "Sözleşme" for n in existing_project.get("notes", []))
+    )
+
     for idx, t in enumerate(raw_tasks, start=1):
         if not isinstance(t, dict):
             raise Blocked("BAD_PLAN_JSON")
@@ -186,7 +190,14 @@ def parse_plan_json(
                 seen_f.add(norm.casefold())
                 files.append(norm)
         claims[owner].extend(files)
-        profile = select_model_profile(owner, domain, difficulty, quotas=quotas, files=files)
+        profile = select_model_profile(
+            owner,
+            domain,
+            difficulty,
+            quotas=quotas,
+            files=files,
+            has_contract=has_contract,
+        )
         tasks.append(
             {
                 "id": idx,
@@ -238,16 +249,17 @@ def build_planner_prompt(
 
     p_lines = ""
     if isinstance(existing_project, dict):
-        active_claims = []
-        for t in existing_project.get("tasks", []):
-            if t.get("state") not in ("done", "cancelled"):
-                active_claims.append(f"  - T{t['id']} ({t['owner']}): {', '.join(t.get('files', []))}")
+        active_rows = [
+            f"  {t['id']},{t['owner']},{'|'.join(t.get('files', []))}"
+            for t in existing_project.get("tasks", [])
+            if t.get("state") not in ("done", "cancelled")
+        ]
         notes_txt = "\n".join(f"  - {n.get('ref','M?')}: {n.get('text','')}" for n in existing_project.get("notes", [])[:20])
         p_lines = (
             f"MODE: APPEND TO EXISTING PROJECT '{existing_project['name']}'\n"
             f"EXISTING GOAL: {existing_project['goal']}\n"
             + (f"EXISTING PROJECT NOTES:\n{notes_txt}\n" if notes_txt else "")
-            + ("ACTIVE OWNED FILES (NEVER assign another agent's file to the opposite agent):\n" + "\n".join(active_claims) + "\n" if active_claims else "")
+            + (f"ACTIVE OWNED FILES (TOON table active_tasks[{len(active_rows)}]{{id,owner,files}} — NEVER overlap):\n" + "\n".join(active_rows) + "\n" if active_rows else "")
             + "Generate ONLY the NEW tasks and any NEW project_notes needed for the user's follow-up request.\n\n"
         )
 

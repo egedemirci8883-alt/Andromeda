@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-from .core import Blocked, STATE
+from .core import Blocked, PRIVATE, SENSITIVE, STATE
 
 CLEAN_ENV = frozenset({
     "SYSTEMROOT", "WINDIR", "PATH", "APPDATA", "LOCALAPPDATA", "USERPROFILE",
@@ -119,10 +119,24 @@ def _safe_tempdir(prefix: str = "andromeda-codex-"):
             pass
 
 
-async def run_codex(prompt: str, *, timeout: int = 240, reasoning_effort: str = "low") -> dict:
-    """Run one bounded, ephemeral, read-only Codex CLI turn and return exact usage."""
-    if not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt:
+def validate_codex_prompt(prompt: str, *, max_len: int = 90000) -> None:
+    """Enforce identical privacy/secret egress guardrails on Codex as on Gemini."""
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= max_len or "\0" in prompt:
         raise Blocked("BAD_INPUT")
+    if SENSITIVE.search(prompt) or PRIVATE.search(prompt):
+        raise Blocked("SECRET_DETECTED")
+
+
+async def run_codex(
+    prompt: str,
+    *,
+    timeout: int = 240,
+    reasoning_effort: str = "low",
+    max_len: int = 90000,
+    output_schema: dict | None = None,
+) -> dict:
+    """Run one bounded, ephemeral, read-only Codex CLI turn and return exact usage."""
+    validate_codex_prompt(prompt, max_len=max_len)
     started = time.monotonic()
     with _safe_tempdir(prefix="andromeda-codex-") as folder:
         args = [
@@ -130,14 +144,22 @@ async def run_codex(prompt: str, *, timeout: int = 240, reasoning_effort: str = 
             "exec",
             "--ephemeral",
             "--ignore-user-config",
+            "--ignore-rules",
+            "--no-read-memories",
+            "--no-subagents",
             "--skip-git-repo-check",
             "--sandbox", "read-only",
+            "--web-search", "disabled",
+            "--effort", reasoning_effort,
+            "--reasoning-summary", "none",
             "--json",
-            "-c", 'web_search="disabled"',
-            "-c", f'model_reasoning_effort="{reasoning_effort}"',
         ]
         for feature in ("shell_tool", "apps", "plugins", "multi_agent", "shell_snapshot"):
             args.extend(["--disable", feature])
+        if isinstance(output_schema, dict):
+            schema_path = Path(folder) / "output_schema.json"
+            schema_path.write_text(json.dumps(output_schema, separators=(",", ":")), encoding="utf-8")
+            args.extend(["--output-schema", str(schema_path)])
         args.append("-")
         rc, out, _err = await execute(args, folder, prompt.encode("utf-8"), timeout)
     seconds = round(time.monotonic() - started, 3)

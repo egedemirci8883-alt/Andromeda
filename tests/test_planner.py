@@ -125,7 +125,7 @@ class PlannerValidationTests(unittest.TestCase):
         plan = parse_plan_json(raw)
         self.assertEqual(plan["project_name"], "KasaTakip")
         self.assertEqual(len(plan["tasks"]), 2)
-        self.assertEqual(plan["tasks"][0]["model_profile"]["model"], "gemini-4-neon-medium")
+        self.assertEqual(plan["tasks"][0]["model_profile"]["model"], "gemini-4-neon-low")
         self.assertEqual(plan["tasks"][1]["model_profile"]["effort"], "low")
         self.assertEqual(len(plan["digest"]), 24)
 

@@ -1,4 +1,4 @@
-"""Andromeda 1.4 stdio MCP server: Codex + Gemini subscription handoff, minimum-token routing & Studio ledger."""
+"""Andromeda 1.6 stdio MCP server: Codex + Gemini subscription handoff, minimum-token routing & Studio ledger."""
 from pathlib import Path
 import sys
 
@@ -36,7 +36,7 @@ async def andromeda_antigravity(
 ) -> dict:
     """Codex to Antigravity Gemini handoff with minimum-token model routing. Default preview=True."""
     try:
-        duo.validate(text)
+        duo.validate(text, max_len=32000)
         profile = select_model_profile("Gemini", domain, difficulty)
         if preview:
             return dict(
@@ -47,7 +47,7 @@ async def andromeda_antigravity(
                 installed=duo.AGY.is_file(),
             )
         with activity():
-            return await duo.ask(text, model=profile["model"])
+            return await duo.ask(text, max_len=32000, model=profile["model"])
     except (Blocked, OSError, ValueError, TimeoutError) as exc:
         return dict(issue=str(exc) if isinstance(exc, Blocked) else "AGY_FAILED", next="stop")
 

@@ -625,6 +625,7 @@ def transact(root, data):
         codex_cached_tok = sum((r.get("telemetry", {}).get("Codex") or {}).get("cached_input_tokens", 0) for r in runs)
         codex_out_tok = sum((r.get("telemetry", {}).get("Codex") or {}).get("output_tokens", 0) for r in runs)
         gemini_total_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("total_tokens", 0) for r in runs)
+        gemini_think_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("thinking_tokens", 0) for r in runs)
         gemini_out_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("output_tokens", 0) for r in runs)
         metrics = dict(
             verified_tasks=sum(1 for t in active_tasks if t["state"] == "done"),
@@ -642,6 +643,7 @@ def transact(root, data):
                 codex_net=max(0, codex_total_tok - codex_cached_tok),
                 codex_output=codex_out_tok,
                 gemini_total=gemini_total_tok,
+                gemini_thinking=gemini_think_tok,
                 gemini_output=gemini_out_tok,
                 combined_total=codex_total_tok + gemini_total_tok,
             ),

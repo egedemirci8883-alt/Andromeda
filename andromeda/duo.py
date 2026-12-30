@@ -86,6 +86,7 @@ def arguments(
     model: str = MODEL,
     effort: str | None = None,
     conversation_id: str | None = None,
+    json_schema: dict | str | None = None,
 ) -> list[str]:
     settings = dict(
         useG1Credits=False,
@@ -102,6 +103,9 @@ def arguments(
         "--output-format",
         "json",
     ]
+    if json_schema is not None:
+        schema_str = json.dumps(json_schema, separators=(",", ":")) if isinstance(json_schema, dict) else str(json_schema)
+        args.extend(["--json-schema", schema_str])
     if effort is not None:
         if effort not in _VALID_EFFORTS:
             raise Blocked("BAD_INPUT")
@@ -187,12 +191,13 @@ async def ask(
     model: str = MODEL,
     effort: str | None = None,
     conversation_id: str | None = None,
+    json_schema: dict | str | None = None,
 ) -> dict:
     validate(text, max_len=max_len)
     quota = await availability(strict=True)
     started = time.monotonic()
     data = await invoke(
-        arguments(text, model=model, effort=effort, conversation_id=conversation_id),
+        arguments(text, model=model, effort=effort, conversation_id=conversation_id, json_schema=json_schema),
         timeout,
     )
     seconds = round(time.monotonic() - started, 3)

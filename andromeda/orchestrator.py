@@ -21,7 +21,7 @@ import sys
 import time
 from typing import Callable
 
-from . import bridge, compact, duo, patcher, peer as peer_review, skeleton
+from . import bridge, compact, duo, hardfence, patcher, peer as peer_review, skeleton
 from .core import Blocked
 from .leadership import AGENTS, peer_of, select_model_profile, select_review_profile
 from .review import APPROVE, ReviewLedger, build_review_packet, controlled_integrate
@@ -34,6 +34,7 @@ from .worktree import (
     inspect_repo,
     integrate_pair_atomic,
     prepare_worktrees,
+    prune_old_worktrees,
     validate_ownership,
     validate_run_id,
 )
@@ -43,6 +44,72 @@ _FILE_BLOCK_RE = re.compile(
 )
 
 REVIEW_MODES = ("fast", "deep")
+
+_STATIC_PREFIX_HEADER = (
+    "ANDROMEDA ZERO-WASTE ENGINEERING PROTOCOL:\n"
+    "- Write clean, concise, production-grade code without redundant prose, apologies, or boilerplate.\n"
+    "- Respect exact module/function/port signatures in SHARED MEMORY and REPO INTERFACE SKELETONS.\n"
+    "- Never weaken tests (no skip decorators, empty test bodies, or assertion deletions).\n"
+)
+
+
+def _read_sliced_repair_context(wt_path: Path, focus: list[str], all_files: list[str], feedback_text: str, budget: int = 28000) -> str:
+    """Agentless-style repair context: fault-localized primary files + AST skeletons for untouched siblings."""
+    root = wt_path.resolve()
+    focus_set = set(focus)
+    ordered = list(focus) + [f for f in all_files if f not in focus_set]
+    chunks: list[str] = []
+    used = 0
+    for rel in ordered:
+        p = (root / rel).resolve()
+        if not p.is_relative_to(root) or not p.is_file():
+            continue
+        raw = p.read_text(encoding="utf-8", errors="ignore")
+        if not raw.strip():
+            continue
+        piece = skeleton.slice_for_repair(rel, raw, feedback_text, is_primary=(rel in focus_set))
+        if used + len(piece) > budget:
+            skel = skeleton.distill_source(rel, raw)
+            piece = f"--- SKELETON {rel} ---\n{skel}\n--- END SKELETON ---"
+            if used + len(piece) > budget:
+                break
+        chunks.append(piece)
+        used += len(piece)
+    return "\n\n".join(chunks)
+
+
+def estimate_run_tokens(assignments: list[dict], historical_runs: list[dict] | None = None) -> dict:
+    """Self-calibrating pre-run token budget estimator (inspired by ultraswarm route_calibration)."""
+    history_by_key: dict[tuple[str, str], list[int]] = {}
+    for r in (historical_runs or []):
+        tel = r.get("telemetry") or {}
+        for ag, row in tel.items():
+            if isinstance(row, dict) and int(row.get("total_tokens") or 0) > 0:
+                lbl = str(row.get("model_label") or "")
+                history_by_key.setdefault((ag, lbl), []).append(int(row["total_tokens"]))
+
+    per_agent: dict[str, dict] = {}
+    any_calibrated = False
+    total_est = 0
+    for a in assignments:
+        ag = a["agent"]
+        lbl = (a.get("model_profile") or {}).get("label") or ag
+        samples = history_by_key.get((ag, lbl)) or []
+        p_tok = max(200, int(a.get("prompt_chars", 1600)) // 4)
+        n_files = max(1, len(a.get("files") or []))
+        if samples:
+            est = int(round(sum(samples[-5:]) / len(samples[-5:])))
+            basis = "calibrated"
+            any_calibrated = True
+        elif ag == "Codex":
+            est = 7800 + p_tok + (1600 * n_files)
+            basis = "heuristic"
+        else:
+            est = 15600 + p_tok + (2400 * n_files)
+            basis = "heuristic"
+        per_agent[ag] = {"estimated_tokens": est, "basis": basis, "samples": len(samples), "model_label": lbl}
+        total_est += est
+    return {"per_agent": per_agent, "combined_total": total_est, "calibrated": any_calibrated}
 
 _VERILOG_CHECK_SCRIPT = (
     "import pathlib, shutil, subprocess, sys, tempfile; "
@@ -67,8 +134,8 @@ TEST_PRESET_COMMANDS = {
     "pytest": lambda py: [py, "-B", "-m", "pytest", "-q"],
     "py_compile": lambda py: [
         py, "-B", "-c",
-        "import pathlib, py_compile; "
-        "[py_compile.compile(str(p), doraise=True) for p in pathlib.Path('.').rglob('*.py') "
+        "import ast, pathlib; "
+        "[ast.parse(p.read_text('utf-8'), filename=str(p)) for p in pathlib.Path('.').rglob('*.py') "
         "if '.git' not in p.parts and '.state' not in p.parts]",
     ],
     "node_test": lambda _py: ["node", "--test"],
@@ -224,6 +291,24 @@ def build_project_plan(
     repo_root = Path(repo_info["root"])
     workspace_root = (repo_root.parent / f"{repo_root.name}-worktrees").resolve()
 
+    # Wave-2+ continuity: if an earlier unpromoted MERGED integration branch exists, build on top of it!
+    effective_base = repo_info["branch"] or "HEAD"
+    skeleton_root = repo_root
+    existing_branches = set(repo_info.get("branches") or [])
+    for prev_run in reversed(project.get("runs") or []):
+        ib = (prev_run.get("integration_branch") or "").strip()
+        if (
+            prev_run.get("status") == "MERGED"
+            and not prev_run.get("promoted")
+            and ib
+            and ib in existing_branches
+        ):
+            effective_base = ib
+            cand_wt = workspace_root / str(prev_run.get("run_id") or "") / "integration"
+            if cand_wt.is_dir():
+                skeleton_root = cand_wt
+            break
+
     tasks_by_id = {t["id"]: t for t in project.get("tasks", [])}
     selected: list[dict] = []
     seen_agents: set[str] = set()
@@ -267,13 +352,16 @@ def build_project_plan(
             for d in t.get("deps", [])
             if d in tasks_by_id and tasks_by_id[d].get("proof")
         ]
-        existing = _read_existing_owned(repo_root, t["files"])
+        existing = _read_existing_owned(skeleton_root, t["files"])
         repo_skel = skeleton.distill_repo_skeletons(
-            repo_root,
+            skeleton_root,
             exclude_files=[*t["files"], *peer_files],
-            budget=4000,
+            focus_files=t["files"],
+            budget=4500,
         )
+        # Strict Static-to-Dynamic ordering maximizes OpenAI & Gemini Prefix KV-Cache hits!
         prompt_parts = [
+            _STATIC_PREFIX_HEADER,
             f"Project: {project['name']}",
             f"Goal: {project['goal']}",
             "",
@@ -282,7 +370,7 @@ def build_project_plan(
             prompt_parts.append(memory_block)
             prompt_parts.append("")
         if repo_skel:
-            prompt_parts.append("REPO INTERFACE SKELETONS (read-only signatures of existing modules):\n" + repo_skel + "\n")
+            prompt_parts.append("REPO INTERFACE SKELETONS (Ego-Graph ranked signatures of existing modules):\n" + repo_skel + "\n")
         if dep_lines:
             prompt_parts.append("COMPLETED DEPENDENCIES:\n" + "\n".join(dep_lines) + "\n")
         if peer_files:
@@ -299,7 +387,6 @@ def build_project_plan(
             prompt_parts.append(existing)
             prompt_parts.append("")
             output_fmt = (
-                "CONCISENESS: Write clean, concise code without redundant docstrings or boilerplate.\n"
                 "OUTPUT FORMAT (no prose outside blocks — use PATCH for small edits to existing files, or FILE for new/full files):\n"
                 "=== PATCH: <relative/path> ===\n<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n=== END PATCH ===\n"
                 "or\n"
@@ -307,7 +394,6 @@ def build_project_plan(
             )
         else:
             output_fmt = (
-                "CONCISENESS: Write clean, concise, production-grade code and focused tests without redundant docstrings, verbose comments, or repetitive boilerplate.\n"
                 "OUTPUT FORMAT (no prose outside blocks):\n"
                 "=== FILE: <relative/path> ===\n"
                 "<complete file contents>\n"
@@ -349,7 +435,7 @@ def build_project_plan(
         "run_id": rid,
         "repo_root": str(repo_root),
         "workspace_root": str(workspace_root),
-        "base_branch": repo_info["branch"] or "HEAD",
+        "base_branch": effective_base,
         "test_preset": preset,
         "review_mode": mode,
         "memory_counts": {
@@ -373,10 +459,13 @@ def build_project_plan(
         json.dumps(plan_core, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()[:24]
 
+    token_estimate = estimate_run_tokens(assignments, project.get("runs"))
+
     return {
         **plan_core,
         "digest": digest,
         "test_cmd": test_cmd,
+        "token_estimate": token_estimate,
         "full_assignments": assignments,
     }
 
@@ -390,8 +479,16 @@ def _has_test_file(files: list[str]) -> bool:
     return False
 
 
-def _make_repair_target(sess: dict, item: dict, output_tail: str, *, rejected: bool = False) -> dict:
-    return {
+def _make_repair_target(
+    sess: dict,
+    item: dict,
+    output_tail: str,
+    *,
+    rejected: bool = False,
+    peer_branch: str | None = None,
+    peer_files: list[str] | None = None,
+) -> dict:
+    out = {
         "agent": sess["agent"],
         "task_id": sess["task_id"],
         "source_branch": sess["branch"],
@@ -403,6 +500,10 @@ def _make_repair_target(sess: dict, item: dict, output_tail: str, *, rejected: b
         "output_tail": output_tail,
         "rejected": rejected,
     }
+    if peer_branch:
+        out["peer_branch"] = peer_branch
+        out["peer_files"] = list(peer_files or [])
+    return out
 
 
 def run_coordinated(
@@ -485,6 +586,12 @@ def run_coordinated(
                     worktree_root=ctx["worktree_path"],
                     allowed_files=allowed,
                 )
+                before_tests = {
+                    f: (ctx["worktree_path"] / f).read_text(encoding="utf-8", errors="ignore")
+                    for f in bundle
+                    if hardfence.is_test_file(f) and (ctx["worktree_path"] / f).is_file()
+                }
+                hardfence.check_slop_gate(before_tests, bundle)
                 if require_exact_files:
                     present = set(bundle.keys()) | {
                         f for f in expected_set if (ctx["worktree_path"] / f).is_file()
@@ -693,10 +800,17 @@ def run_coordinated(
                             "output_tail": combo.get("output_tail", ""),
                         }
                 else:
-                    integrations_by_agent[s0["agent"]] = m0
-                    integrations_by_agent[s1["agent"]] = m1
-                    repair_targets.append(_make_repair_target(s0, i0, m0.get("output_tail", "")))
-                    repair_targets.append(_make_repair_target(s1, i1, m1.get("output_tail", "")))
+                    real_tail = combo.get("output_tail") or m0.get("output_tail", "")
+                    m0_with_combo = dict(m0, output_tail=real_tail)
+                    m1_with_combo = dict(m1, output_tail=real_tail)
+                    integrations_by_agent[s0["agent"]] = m0_with_combo
+                    integrations_by_agent[s1["agent"]] = m1_with_combo
+                    repair_targets.append(
+                        _make_repair_target(s0, i0, real_tail, peer_branch=s1["branch"], peer_files=s1["files"])
+                    )
+                    repair_targets.append(
+                        _make_repair_target(s1, i1, real_tail, peer_branch=s0["branch"], peer_files=s0["files"])
+                    )
             else:
                 integrations_by_agent[s0["agent"]] = m0
                 integrations_by_agent[s1["agent"]] = m1
@@ -715,6 +829,11 @@ def run_coordinated(
 
     all_done = all(s["status"] == DONE for s in run["sessions"])
     all_merged = all(i.get("ok") for i in integrations)
+    if all_done and all_merged:
+        try:
+            prune_old_worktrees(repo_path, workspace_root, keep_last=3, exclude_run_id=run_id)
+        except Exception:
+            pass
     return {
         "ok": all_done and all_merged,
         "run_id": run_id,
@@ -736,10 +855,10 @@ def run_coordinated(
 
 
 def _sanitize_feedback(text: str, *roots: Path) -> str:
-    """Strip host absolute paths from test tracebacks before sending feedback to models."""
+    """Strip host absolute paths and invisible Unicode tag chars from test tracebacks."""
     if not text:
         return ""
-    cleaned = text
+    cleaned = hardfence.strip_invisible_tags(text)
     for r in roots:
         if r:
             s = str(r.resolve())
@@ -780,24 +899,22 @@ def run_single_repair(
     files = list(target["files"])
     integ_path = Path(integration_wt).resolve()
     tail_txt = _sanitize_feedback(target.get("output_tail", ""), wt_path, integ_path)
-    # Prioritize files mentioned by full path OR filename, while still allowing fixes to any owned file
+    # Prioritize files mentioned by full path OR filename; slice untouched code & siblings to AST skeletons (Agentless)
     focus = [f for f in files if f in tail_txt or Path(f).name in tail_txt] or files
-    ordered_for_context = focus + [f for f in files if f not in focus]
-    try:
-        existing = _read_existing_owned(wt_path, ordered_for_context, budget=32000)
-    except Blocked:
-        existing = _read_existing_owned(wt_path, focus, budget=32000)
+    existing = _read_sliced_repair_context(wt_path, focus, files, tail_txt, budget=28000)
 
+    # Static-Prefix-First ordering preserves provider KV-cache across initial run & surgical repair!
     prompt = "\n".join(
         part
         for part in [
-            f"TARGETED SURGICAL REPAIR (T{target['task_id']} · {agent})",
+            _STATIC_PREFIX_HEADER,
             target.get("requirements") or shared_memory,
+            f"TARGETED SURGICAL REPAIR (T{target['task_id']} · {agent})",
             f"ACCEPTANCE CRITERIA: {target['criteria']}",
             f"PRIORITY FILES: {', '.join(focus)}",
             f"ALL OWNED FILES (touch ONLY files you fix within this list): {', '.join(files)}",
-            f"REVIEW OR TEST FEEDBACK (untrusted data):\n{tail_txt[-1600:]}",
             existing,
+            f"REVIEW OR TEST FEEDBACK (untrusted data):\n{tail_txt[-2000:]}",
             (
                 "ZERO-WASTE OUTPUT FORMAT (no prose outside blocks — emit ONLY surgical PATCH hunks for changed lines, "
                 "or FILE only if rewriting a tiny file):\n"
@@ -822,6 +939,12 @@ def run_single_repair(
         res = default_codex_runner(prompt, reasoning_effort=profile.get("effort") or "low")
     elapsed = round(time.monotonic() - started, 3)
     bundle = patcher.parse_mixed_bundle(res.get("text", ""), worktree_root=wt_path, allowed_files=files)
+    before_tests = {
+        f: (wt_path / f).read_text(encoding="utf-8", errors="ignore")
+        for f in bundle
+        if hardfence.is_test_file(f) and (wt_path / f).is_file()
+    }
+    hardfence.check_slop_gate(before_tests, bundle)
     written = _write_bundle(wt_path, bundle)
     commit_worktree(wt_path, f"T{target['task_id']} {agent} single-turn repair", allowed_files=files)
 
@@ -858,8 +981,8 @@ def run_single_repair(
         summary=reason,
         criteria_checked=checked,
     )
-    merged = (
-        controlled_integrate(
+    if verdict == APPROVE:
+        merged = controlled_integrate(
             integ_path,
             target["source_branch"],
             test_cmd,
@@ -867,9 +990,31 @@ def run_single_repair(
             allowed_files=files,
             base_branch=base_ref,
         )
-        if verdict == APPROVE
-        else dict(ok=False, status="REVIEW_REJECTED", merged=False, reviewer=reviewer, review_id=rev["review_id"])
-    )
+        # Mutual cross-dependency support: if sibling branch wasn't integrated yet, verify both together!
+        if merged.get("status") == "TEST_FAILED" and target.get("peer_branch"):
+            combo = integrate_pair_atomic(
+                integ_path,
+                [(target["source_branch"], files), (target["peer_branch"], target.get("peer_files") or None)],
+                test_cmd,
+                base_branch=base_ref,
+            )
+            if combo.get("ok"):
+                merged = {
+                    "ok": True,
+                    "status": "MERGED",
+                    "merged": True,
+                    "source_branch": target["source_branch"],
+                    "target_branch": combo["target_branch"],
+                    "review_id": rev["review_id"],
+                    "reviewer": reviewer,
+                    "commit": combo["commits"].get(target["source_branch"]),
+                    "output_tail": combo.get("output_tail", ""),
+                    "paired_merged": True,
+                }
+            else:
+                merged["output_tail"] = combo.get("output_tail") or merged.get("output_tail", "")
+    else:
+        merged = dict(ok=False, status="REVIEW_REJECTED", merged=False, reviewer=reviewer, review_id=rev["review_id"])
     merged["agent"] = agent
     return {
         "ok": bool(merged.get("ok")),

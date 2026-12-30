@@ -371,7 +371,7 @@ class PanelV14EndToEndTests(unittest.TestCase):
             self.assertTrue(r_ok["ok"])
             self.assertEqual(r_ok["status"], "PROMOTED")
             self.assertTrue((self.repo / "extra.py").exists())
-            self.assertEqual(VERSION, "1.5.0")
+            self.assertEqual(VERSION, "1.6.0")
 
 
 if __name__ == "__main__":

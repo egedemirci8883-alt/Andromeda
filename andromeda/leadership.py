@@ -30,16 +30,28 @@ DIFFICULTY_LABELS = {
 GEMINI_MODELS = (
     "gemini-4-hydrogen-low",
     "gemini-4-hydrogen-medium",
+    "gemini-helium-low",
+    "gemini-helium-medium",
+    "gemini-helium-high",
     "gemini-4-neon-low",
     "gemini-4-neon-medium",
     "gemini-4-neon-high",
+    "gemini-4-carbon-low",
+    "gemini-4-carbon-medium",
+    "gemini-4-carbon-high",
 )
 GEMINI_MODEL_LABELS = {
     "gemini-4-hydrogen-low": "Gemini Hydrogen (Low)",
     "gemini-4-hydrogen-medium": "Gemini Hydrogen (Medium)",
+    "gemini-helium-low": "Gemini Helium (Low)",
+    "gemini-helium-medium": "Gemini Helium (Medium)",
+    "gemini-helium-high": "Gemini Helium (High)",
     "gemini-4-neon-low": "Gemini Neon (Low)",
     "gemini-4-neon-medium": "Gemini Neon (Medium)",
     "gemini-4-neon-high": "Gemini Neon (High)",
+    "gemini-4-carbon-low": "Gemini Carbon (Low)",
+    "gemini-4-carbon-medium": "Gemini Carbon (Medium)",
+    "gemini-4-carbon-high": "Gemini Carbon (High)",
 }
 CODEX_EFFORTS = ("low", "medium", "high")
 CODEX_EFFORT_LABELS = {
@@ -129,9 +141,9 @@ def _is_lightweight_file_set(files: list[str] | None) -> bool:
 
 
 def _gemini_effort_for(model: str) -> str:
-    if model in ("gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-neon-low"):
+    if model.endswith("-low") or model == "gemini-4-hydrogen-medium":
         return "low"
-    if model == "gemini-4-neon-high":
+    if model.endswith(("-high", "-xhigh")):
         return "high"
     return "medium"
 

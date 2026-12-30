@@ -19,7 +19,9 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+from .bridge import clean_env
 from .core import Blocked
+from .hardfence import distill_test_output
 
 AGENTS = ("Codex", "Gemini")
 ROLES = ("codex", "gemini", "integration")
@@ -449,6 +451,8 @@ def commit_worktree(
 
     for path in changed:
         norm = ensure_safe_path(path)
+        if (root / norm).is_symlink():
+            raise Blocked("PRIVATE_PATH")
         if allowed_files is not None and not file_allowed(norm, allowed_files):
             raise Blocked("OWNERSHIP_VIOLATION")
 
@@ -565,7 +569,7 @@ def integrate_branch(
             raise Blocked("PRIVATE_PATH")
 
     # Test gate: tests must pass before committing the merge
-    test_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    test_env = {**clean_env(), "PYTHONDONTWRITEBYTECODE": "1"}
     try:
         test_run = subprocess.run(
             list(test_cmd),
@@ -582,7 +586,7 @@ def integrate_branch(
         )
         rc = test_run.returncode
         combined = ((test_run.stdout or "") + "\n" + (test_run.stderr or "")).strip()
-        tail = combined[-600:] if combined else ""
+        tail = distill_test_output(combined, max_chars=2200)
     except (FileNotFoundError, OSError):
         _abort_merge(root)
         raise Blocked("TEST_RUNNER_ERROR") from None
@@ -734,7 +738,7 @@ def integrate_pair_atomic(
             if path and is_private_path(path):
                 _abort_merge(probe_wt)
                 raise Blocked("PRIVATE_PATH")
-        test_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        test_env = {**clean_env(), "PYTHONDONTWRITEBYTECODE": "1"}
         try:
             tr = subprocess.run(
                 list(test_cmd),
@@ -853,7 +857,7 @@ def promote_to_main(
             _abort_merge(root)
             raise Blocked("PRIVATE_PATH")
 
-    test_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    test_env = {**clean_env(), "PYTHONDONTWRITEBYTECODE": "1"}
     try:
         tr = subprocess.run(
             list(test_cmd),
@@ -869,7 +873,7 @@ def promote_to_main(
             **_hidden_subprocess_kwargs(),
         )
         combined = ((tr.stdout or "") + "\n" + (tr.stderr or "")).strip()
-        tail = combined[-600:] if combined else ""
+        tail = distill_test_output(combined, max_chars=2200)
     except (FileNotFoundError, OSError):
         _abort_merge(root)
         raise Blocked("TEST_RUNNER_ERROR") from None
@@ -904,3 +908,46 @@ def promote_to_main(
         "output_tail": tail,
         "commit": new_sha,
     }
+
+
+def prune_old_worktrees(
+    repo_path: str | Path,
+    workspace_root: str | Path,
+    *,
+    keep_last: int = 3,
+    exclude_run_id: str | None = None,
+) -> int:
+    """Retire clean worktrees from older completed runs so disk space never bloats (SwarmOS / spaceguard)."""
+    ws = Path(workspace_root)
+    if not ws.is_dir():
+        return 0
+    root = _ensure_exact_repo_root(repo_path)
+    run_dirs = [
+        d for d in ws.iterdir()
+        if d.is_dir() and d.name != exclude_run_id
+    ]
+    run_dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+    removed = 0
+    for old_dir in run_dirs[max(0, keep_last):]:
+        # Never touch any run directory that has uncommitted/dirty work in any role worktree
+        dirty = False
+        role_wts = [old_dir / r for r in ROLES if (old_dir / r).is_dir()]
+        for rwt in role_wts:
+            try:
+                if _worktree_is_dirty(rwt):
+                    dirty = True
+                    break
+            except Blocked:
+                dirty = True
+                break
+        if dirty:
+            continue
+        for rwt in role_wts:
+            _git(root, "worktree", "remove", str(rwt))
+        try:
+            shutil.rmtree(old_dir, ignore_errors=True)
+            removed += 1
+        except Exception:
+            pass
+    _git(root, "worktree", "prune")
+    return removed

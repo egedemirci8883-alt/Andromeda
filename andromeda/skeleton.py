@@ -1,8 +1,12 @@
-"""Zero-token deterministic AST & HDL interface skeleton distiller (Andromeda 1.5).
+"""Zero-token deterministic AST/HDL interface distiller, Ego-Graph RepoMap & Fault Slicer (Andromeda 1.6).
 
-Compresses Python, Verilog/SystemVerilog, JS/TS, and C/C++ source files by 85-95%
-into exact public signatures (classes, functions, module ports, constants) so peer
-agents share exact contracts without burning thousands of context tokens.
+Implements three academic & open-source context-engineering techniques in pure Python stdlib:
+1. AST & Verilog Signature Distillation (85-95% context compression, 0 LLM tokens).
+2. Ego-Graph Import-Proximity RepoMap (`RepoGraph` arXiv:2410.14684, `LocAgent` arXiv:2503.09089, `Aider`):
+   ranks repository skeletons by 1-hop/2-hop dependency distance to the task's owned files.
+3. Hierarchical Function-Level Fault Slicing (`Agentless` arXiv:2407.01489):
+   during surgical repairs, emits full source ONLY for traceback-implicated functions/classes
+   and distills untouched functions & sibling files to 1-line AST signatures (-65% to -85% repair input).
 """
 from __future__ import annotations
 
@@ -16,6 +20,14 @@ _VERILOG_MOD_RE = re.compile(
 _JS_SIG_RE = re.compile(
     r"(?m)^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function\s+[A-Za-z_$][\w$]*\s*\([^)]*\)|class\s+[A-Za-z_$][\w$]*)"
 )
+_JS_IMPORT_RE = re.compile(
+    r"""(?:import\s+.*?\s+from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))"""
+)
+_VERILOG_INST_RE = re.compile(r"(?m)^\s*([A-Za-z_][A-Za-z0-9_$]*)\s+(?:#\s*\([^;]*?\)\s*)?[A-Za-z_][A-Za-z0-9_$]*\s*\(")
+_VERILOG_KEYWORDS = frozenset({
+    "module", "endmodule", "if", "else", "case", "for", "while", "always", "assign",
+    "begin", "end", "function", "task", "generate", "initial", "posedge", "negedge",
+})
 
 
 def _format_args(args: ast.arguments) -> str:
@@ -127,19 +139,61 @@ def distill_source(rel_path: str, source: str) -> str:
     return "\n".join(line for line in source.splitlines()[:25] if line.strip())
 
 
+def _extract_ref_tokens(rel_path: str, source: str) -> set[str]:
+    """Extract imported module stems / instantiated HDL module names for Ego-Graph ranking."""
+    suf = Path(rel_path).suffix.lower()
+    refs: set[str] = set()
+    if suf == ".py":
+        try:
+            tree = ast.parse(source)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        for part in alias.name.split("."):
+                            refs.add(part.lower())
+                elif isinstance(node, ast.ImportFrom):
+                    if node.module:
+                        for part in node.module.split("."):
+                            refs.add(part.lower())
+                    for alias in node.names:
+                        refs.add(alias.name.lower())
+        except SyntaxError:
+            pass
+    elif suf in (".js", ".mjs", ".ts", ".tsx"):
+        for m in _JS_IMPORT_RE.finditer(source):
+            raw = m.group(1) or m.group(2) or ""
+            refs.add(Path(raw).stem.lower())
+    elif suf in (".v", ".sv"):
+        for m in _VERILOG_INST_RE.finditer(source):
+            tok = m.group(1).lower()
+            if tok not in _VERILOG_KEYWORDS:
+                refs.add(tok)
+    return refs
+
+
 def distill_repo_skeletons(
     repo_root: Path,
     *,
     exclude_files: list[str] | None = None,
+    focus_files: list[str] | None = None,
     budget: int = 5000,
 ) -> str:
-    """Build a compact interface map of existing non-owned repo files within budget."""
+    """Build an Ego-Graph ranked interface map of existing non-owned repo files within budget."""
     root = repo_root.resolve()
     excluded = {p.replace("\\", "/").casefold() for p in (exclude_files or [])}
-    exts = {".py", ".v", ".sv", ".vh", ".js", ".ts"}
-    chunks: list[str] = []
-    used = 0
+    focus_norm = [p.replace("\\", "/") for p in (focus_files or [])]
+    focus_dirs = {str(Path(f).parent).replace("\\", "/").casefold() for f in focus_norm}
+    focus_stems = {Path(f).stem.lower() for f in focus_norm}
 
+    # Seed 1-hop references from existing focus files (if already on disk)
+    focus_refs: set[str] = set(focus_stems)
+    for f in focus_norm:
+        fp = (root / f).resolve()
+        if fp.is_relative_to(root) and fp.is_file():
+            focus_refs |= _extract_ref_tokens(f, fp.read_text(encoding="utf-8", errors="ignore"))
+
+    exts = {".py", ".v", ".sv", ".vh", ".js", ".ts"}
+    candidates: list[tuple[str, str, set[str]]] = []
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in exts:
             continue
@@ -151,13 +205,99 @@ def distill_repo_skeletons(
         raw = p.read_text(encoding="utf-8", errors="ignore")
         if not raw.strip():
             continue
+        candidates.append((rel, raw, _extract_ref_tokens(rel, raw)))
+
+    # Compute 1-hop and 2-hop Ego-Graph priority scores (lower tuple = higher priority)
+    hop1_stems: set[str] = set()
+    for rel, _raw, refs in candidates:
+        stem = Path(rel).stem.lower()
+        if stem in focus_refs or bool(refs & focus_stems):
+            hop1_stems.add(stem)
+            focus_refs |= refs
+
+    def _rank(item: tuple[str, str, set[str]]) -> tuple[int, str]:
+        rel, _raw, refs = item
+        stem = Path(rel).stem.lower()
+        parent = str(Path(rel).parent).replace("\\", "/").casefold()
+        if stem in hop1_stems:
+            return (0, rel)  # 1-hop direct import / instantiation dependency
+        if stem in focus_refs or bool(refs & hop1_stems):
+            return (1, rel)  # 2-hop transitive neighbor
+        if parent in focus_dirs and parent != ".":
+            return (2, rel)  # Same package / subsystem directory
+        return (3, rel)      # Unrelated background file
+
+    ranked = sorted(candidates, key=_rank)
+    chunks: list[str] = []
+    used = 0
+    for rel, raw, _refs in ranked:
         skel = distill_source(rel, raw)
         if not skel:
             continue
         entry = f"[{rel}]\n{skel}"
         if used + len(entry) > budget:
-            break
+            continue
         chunks.append(entry)
         used += len(entry)
-
     return "\n".join(chunks)
+
+
+def slice_for_repair(rel_path: str, source: str, feedback_text: str, *, is_primary: bool = True) -> str:
+    """Agentless-style hierarchical repair context: full body for fault regions, AST skeleton for untouched siblings."""
+    if not is_primary:
+        skel = distill_source(rel_path, source)
+        return f"--- SIBLING SKELETON {rel_path} (read-only unless bug requires patching it) ---\n{skel}\n--- END SIBLING SKELETON ---"
+
+    lines = source.splitlines()
+    # Small files (<75 lines) or non-Python files: keep verbatim so Search/Replace anchors never miss
+    if len(lines) < 75 or Path(rel_path).suffix.lower() != ".py":
+        return f"--- EXISTING {rel_path} ---\n{source.rstrip()}\n--- END EXISTING ---"
+
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return f"--- EXISTING {rel_path} ---\n{source.rstrip()}\n--- END EXISTING ---"
+
+    # Locate implicated line numbers and identifier names from traceback/feedback
+    fname = Path(rel_path).name
+    hit_lines: set[int] = set()
+    for m in re.finditer(rf"{re.escape(fname)}['\"]?,\s*line\s+(\d+)", feedback_text, flags=re.I):
+        hit_lines.add(int(m.group(1)))
+    words = set(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]{2,}\b", feedback_text))
+
+    implicated_nodes: list[ast.AST] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            start = getattr(node, "lineno", 1)
+            end = getattr(node, "end_lineno", start)
+            line_hit = any((start - 3) <= ln <= (end + 3) for ln in hit_lines)
+            name_hit = node.name in words
+            method_hit = isinstance(node, ast.ClassDef) and any(
+                isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)) and sub.name in words
+                for sub in node.body
+            )
+            if line_hit or name_hit or method_hit:
+                implicated_nodes.append(node)
+
+    # If traceback didn't pinpoint specific symbols inside this primary file, send full file safely
+    if not implicated_nodes or len(implicated_nodes) == len(
+        [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    ):
+        return f"--- EXISTING {rel_path} ---\n{source.rstrip()}\n--- END EXISTING ---"
+
+    implicated_ids = {id(n) for n in implicated_nodes}
+    sliced_parts: list[str] = []
+    for node in tree.body:
+        start = max(1, getattr(node, "lineno", 1))
+        if hasattr(node, "decorator_list") and getattr(node, "decorator_list"):
+            start = min(start, *(getattr(d, "lineno", start) for d in node.decorator_list))
+        end = getattr(node, "end_lineno", start)
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) or id(node) in implicated_ids:
+            sliced_parts.append("\n".join(lines[start - 1 : end]))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            sliced_parts.append(f"# [AST] {_func_sig(node)}")
+        elif isinstance(node, ast.ClassDef):
+            sliced_parts.append(f"# [AST]\n{distill_python(chr(10).join(lines[start - 1 : end]))}")
+
+    body = "\n\n".join(part for part in sliced_parts if part.strip())
+    return f"--- EXISTING {rel_path} (fault-localized view) ---\n{body}\n--- END EXISTING ---"

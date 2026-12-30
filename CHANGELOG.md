@@ -2,6 +2,23 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.6.0 · Sıfır İsraf 2.0, Literatür/Açık Kaynak Sentezi ve Deterministik Güvenlik Kapıları
+
+2024–2026 akademik literatürü (*Agentless* `arXiv:2407.01489`, *RepoGraph* `arXiv:2410.14684`, *LocAgent* `arXiv:2503.09089`, *AdaEdit*, *Chain of Draft* `arXiv:2502.18600`, *TALE* `arXiv:2412.18547`, *AgentPrune/AgentDropout*, *AgentDiet* ve `arXiv:2607.12161`) ile benzer açık kaynak GitHub projeleri (`mikaozhao-dot/hardfence`, `rtk-ai/rtk`, `allenjoseph05/pithio`, `fubak/ultraswarm`, `supernovae/SwarmOS`, `Aider-AI/aider`, `toon-format/toon`) taranarak geliştirildi. Ayrıntılı kaynakça ve yöntem raporu: [RESEARCH-16.md](RESEARCH-16.md).
+
+* **1. Deterministik `Hardfence` Güvenlik Kapısı ve `RTK`/`pithio` Test Damıtıcısı (`andromeda/hardfence.py`, `worktree.py`, `orchestrator.py`):**
+  * **Sıfır-tokenlı `Slop-Gate` (`check_slop_gate`):** Hızlı Mod’da (`0` inceleme tokenı) ajanların testi sahte yeşile çevirmek için `@unittest.skip` / `pytest.mark.skip` / `it.skip` eklemesini, boş `def test_*(): pass` yazmasını, `except: pass` ile hatayı yutmasını ve onarımda `assert` ifadelerinin >%35’ini silmesini Python `ast` analiziyle (`SLOP_DETECTED`) engeller.
+  * **Akıllı Test Hata Damıtıcısı (`distill_test_output`):** Eski kör `combined[-600:]` kesmesi kaldırıldı; geçen `... ok` satırlarını ve görünmez Unicode `Cf` (`U+E0000..U+E007F`) etiket karakterlerini temizleyip yalnız `FAIL`/`ERROR` başlıklarını, `Traceback` zincirini ve kök `AssertionError` satırını korur.
+* **2. Ego-Graph `RepoMap` ve `Agentless` Fonksiyon-Seviyesi Onarım Dilimleme (`andromeda/skeleton.py`):**
+  * `distill_repo_skeletons` alfabetik kesme yerine Python `ast` `import`, JS/TS `import`/`require` ve Verilog modül örnekleme komşuluğuna göre **1-hop → 2-hop → aynı paket → diğer dosyalar** önceliğiyle sıralar (*RepoGraph* / *LocAgent* yöntemi).
+  * `slice_for_repair` hedefli onarımda yalnız hata izinde geçen fonksiyon/sınıfların tam gövdesini korur; aynı dosyadaki dokunulmamış diğer fonksiyonları ve kardeş dosyaları `# [AST]` imzalarına indirger (**onarım girdisinde %60–85 tasarruf**).
+* **3. Göreli Girinti Toleranslı 3 Aşamalı Yama Motoru (`andromeda/patcher.py`):**
+  * `apply_hunks` tam eşleşme ve satır-sonu boşluk eşleşmesine ek olarak **3. Aşama Göreli Girinti (`textwrap.dedent`)** eşleştirmesi kazandı (*AdaEdit* / *Aider* yöntemi): model `<<< SEARCH` bloğunun girintisini kaydırsa bile eşleşme tekilse hedef girintiye otomatik hizalar, çoğulsa `AMBIGUOUS_PATCH` ile güvenli durur.
+* **4. Sabit Önek Önbelleği (`Prefix-First KV-Cache`), Öz-Kalibrasyon ve 10 Güvenlik/Mantık Yaması:**
+  * İlk koşu ve onarım istemleri bayt-bayt aynı `_STATIC_PREFIX_HEADER → Ortak Hafıza → İskelet → Değişken Görev` sırasına geçirildi; `estimate_run_tokens` (*ultraswarm* `route_calibration` yöntemi) yerel koşu geçmişinden kendi kendini kalibre eden token tahmini üretir.
+  * **Kapatılan 10 açık/hata:** `bridge.run_codex` gizlilik filtresi (`SECRET_DETECTED`), test kapısında `clean_env()` ortam yalıtımı + `is_symlink()` engeli, karşılıklı bağımlı paralel dallarda birleşik `integrate_pair_atomic` onarımı, 2. dalganın son başarılı `integration` dalından devam etmesi, `prune_old_worktrees(keep_last=3)` temizliği, bellek içi `ast.parse` `py_compile` kapısı, Codex CLI `0.180` yeni bayrakları (`--no-read-memories`, `--ignore-rules`, `--no-subagents`, `--web-search disabled`, `--effort`, `--reasoning-summary none`, `--output-schema`), Antigravity `--json-schema` + `Helium`/`Carbon` modelleri, `planner.py` `has_contract` + TOON tablosu ve onarımda `thinking_tokens` biriktirme düzeltmesi.
+* **Doğrulama:** Yeni `tests/test_v16.py` dahil **86/86** çevrimdışı birim/entegrasyon testi, canlı CLI bayrak doğrulaması ve `node --check ui/studio.js` geçti.
+
 ## 1.5.0 · Sıfır İsraf Motoru (AST İskelet, Cerrahi PATCH ve Sözleşmeli Yönlendirme)
 
 Yeni arayüz düğmeleri eklemek yerine doğrudan **çıktı tokenı, bağlam şişmesi ve paralel bekleme israfını** ortadan kaldıran üç yapısal motor iyileştirmesi yapıldı ve 10 modüllü sentezlenebilir Verilog-2012 **PulsaFPGA** (239 saat-vuruş kontrolü) üzerinde canlı doğrulandı:

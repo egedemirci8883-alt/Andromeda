@@ -11,9 +11,15 @@ const modelOptions={
   ['auto','Otomatik (en az token)'],
   ['gemini-4-hydrogen-low','Gemini Hydrogen (Low · en hafif)'],
   ['gemini-4-hydrogen-medium','Gemini Hydrogen (Medium)'],
+  ['gemini-helium-low','Gemini Helium (Low)'],
+  ['gemini-helium-medium','Gemini Helium (Medium)'],
+  ['gemini-helium-high','Gemini Helium (High)'],
   ['gemini-4-neon-low','Gemini Neon (Low)'],
   ['gemini-4-neon-medium','Gemini Neon (Medium)'],
-  ['gemini-4-neon-high','Gemini Neon (High)']
+  ['gemini-4-neon-high','Gemini Neon (High)'],
+  ['gemini-4-carbon-low','Gemini Carbon (Low)'],
+  ['gemini-4-carbon-medium','Gemini Carbon (Medium)'],
+  ['gemini-4-carbon-high','Gemini Carbon (High)']
  ],
  Codex:[
   ['auto','Otomatik (en az token)'],
@@ -55,6 +61,7 @@ const errors={
  AMBIGUOUS_PATCH:'Aranan kod parçası dosyada birden fazla yerde bulundu; yama belirsiz.',
  PATCH_MISMATCH:'Cerrahi yama hedef satırlarla eşleşmedi; mevcut dosya korundu.',
  PATCH_TARGET_MISSING:'Yama uygulanacak hedef dosya çalışma alanında bulunamadı.',
+ SLOP_DETECTED:'Güvenlik kapısı (Slop-Gate): Test atlama (@skip), boş test veya doğrulama (assert) silme girişimi engellendi.',
  MISSING_OWNED_FILES:'Model göreve atanmış tüm dosyaları üretmedi.',
  OWNERSHIP_VIOLATION:'Model kendisine atanmamış bir dosyaya yazmaya çalıştı.',
  CONTEXT_TOO_LARGE:'Mevcut sahipli dosyalar bağlam sınırını (24–32 KB) aşıyor; görevi daha küçük dosyalara böl.',
@@ -248,6 +255,10 @@ function confirmOrchestrate(prev){
   fields.append(el('p','','Depo: '+prev.repo_root+' ('+prev.base_branch+')'));
   fields.append(el('p','','Mod: '+(reviewModeLabels[prev.review_mode]||prev.review_mode)+' · Test: '+(presetLabels[prev.test_preset]||prev.test_preset)));
   fields.append(el('p','','Otomatik eklenecek ortak hafıza: '+prev.memory_counts.global+' genel kural + '+prev.memory_counts.project+' proje kaydı.'));
+  if(prev.token_estimate){
+   const te=prev.token_estimate;
+   fields.append(el('p','tag','Tahmini tüketim: ~'+(te.combined_total||0).toLocaleString('tr-TR')+' token ('+(te.calibrated?'yerel geçmişten kalibre':'taban tahmin')+')'));
+  }
   for(const a of prev.assignments){
    fields.append(box('item',
     box('row',el('small','tag',a.agent+' · T'+a.task_id+' · '+(a.model_profile?.label||a.branch)),el('small','',qTxt(a.agent))),
@@ -462,7 +473,7 @@ function liveRunnerBox(p){
  if(tok&&p.metrics.live_runs>0){
   b.append(box('item',
    box('row',el('small','tag','Proje toplam canlı tüketimi'),el('small','',p.metrics.live_runs+' koşu')),
-   el('p','','Codex: '+tok.codex_total.toLocaleString('tr-TR')+' toplam ('+tok.codex_net.toLocaleString('tr-TR')+' net · '+tok.codex_output.toLocaleString('tr-TR')+' çıktı)  |  Gemini: '+tok.gemini_total.toLocaleString('tr-TR')+' toplam ('+tok.gemini_output.toLocaleString('tr-TR')+' çıktı)')
+   el('p','','Codex: '+tok.codex_total.toLocaleString('tr-TR')+' toplam ('+tok.codex_net.toLocaleString('tr-TR')+' net · '+tok.codex_output.toLocaleString('tr-TR')+' çıktı)  |  Gemini: '+tok.gemini_total.toLocaleString('tr-TR')+' toplam ('+tok.gemini_output.toLocaleString('tr-TR')+' çıktı'+(tok.gemini_thinking?' · '+tok.gemini_thinking.toLocaleString('tr-TR')+' düşünme':'')+')')
   ))
  }
  if(liveRun&&liveRun.project_id===p.id){

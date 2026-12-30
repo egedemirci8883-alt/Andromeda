@@ -537,3 +537,36 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
       daha hızlı; birleşik çıktı tokenı 16.002 -> 11.493, -%28,18).
     - Doğrulama: 79 yerel test (test_v15.py dahil) ve node --check ui/studio.js
       geçti. v1.5.0 yerelde ek ZIP üretilmeden GitHub'a yayımlandı.
+
+
+43  Andromeda 1.6.0 · 30 Aralık 2026 · Sıfır İsraf 2.0, Literatür/Açık Kaynak Sentezi ve Güvenlik Kapıları
+    TitanDB 10 modüllü SQL/B+Tree/WAL/MVCC canlı 3'lü karşılaştırması yapıldı
+    (ek ücret $0): Andromeda 1.5.0 (220,91 sn, 9/9, Codex 23.348 + Gemini Neon Low
+    36.287 = 59.635 token), Yalnız Gemini Neon Medium (253,05 sn, 9/9, 61.822 token),
+    Yalnız Codex low (386,88 sn, 9/9, 32.039 token). Andromeda hızda Yalnız Codex'i
+    %42,90, Yalnız Gemini'yi %12,70 geçti; birleşik tokenda dahi Yalnız Gemini'nin
+    altında kaldı.
+    Ardından 2024-2026 akademik literatürü (Agentless arXiv:2407.01489, RepoGraph
+    arXiv:2410.14684, LocAgent arXiv:2503.09089, AdaEdit, Chain of Draft
+    arXiv:2502.18600, TALE arXiv:2412.18547, AgentPrune/AgentDropout, AgentDiet ve
+    arXiv:2607.12161) ile açık kaynak GitHub projeleri (mikaozhao-dot/hardfence,
+    rtk-ai/rtk, allenjoseph05/pithio, fubak/ultraswarm, supernovae/SwarmOS,
+    Aider-AI/aider, toon-format/toon) taranarak Andromeda 1.6.0 geliştirildi:
+    - andromeda/hardfence.py eklendi: sıfır-tokenlı AST Slop-Gate (@skip, boş test,
+      except: pass ve >%35 assert silme engeli -> SLOP_DETECTED), görünmez Unicode Cf
+      etiket temizliği ve RTK/pithio tarzı test hata damıtıcısı (distill_test_output).
+    - andromeda/skeleton.py yükseltildi: 1-hop/2-hop import komşuluklu Ego-Graph
+      RepoMap sıralaması ve Agentless tarzı fonksiyon-seviyesi onarım dilimlemesi
+      (slice_for_repair -> dokunulmamış fonksiyonlar ve kardeş dosyalar # [AST] imzası).
+    - andromeda/patcher.py yükseltildi: 3. aşama göreli girinti (dedent) eşleştirmesi.
+    - 10 denetim açığı kapatıldı: bridge.run_codex gizlilik filtresi + Codex 0.180
+      yeni bayrakları (--no-read-memories, --ignore-rules, --no-subagents, --web-search
+      disabled, --effort, --reasoning-summary none, --output-schema), duo.py --json-schema
+      + Helium/Carbon modelleri + yerel .state/agy.exe kopyası, worktree.py clean_env()
+      test yalıtımı + symlink engeli + prune_old_worktrees(keep_last=3), orchestrator.py
+      Static-Prefix-First KV-cache sıralaması + karşılıklı bağımlı dallarda birleşik
+      onarım + 2. dalga integration sürekliliği + ultraswarm tarzı öz-kalibrasyonlu
+      token tahmini + ast.parse py_compile kapısı, planner.py has_contract + TOON özeti
+      ve panel/studio thinking_tokens biriktirme düzeltmesi.
+    - Tüm kaynakça, yöntemler ve karşılaştırmalar RESEARCH-16.md içinde belgelendi.
+      86 yerel test (test_v16.py dahil) ve node --check ui/studio.js geçti.
