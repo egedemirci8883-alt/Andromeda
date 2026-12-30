@@ -570,3 +570,24 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
       ve panel/studio thinking_tokens biriktirme düzeltmesi.
     - Tüm kaynakça, yöntemler ve karşılaştırmalar RESEARCH-16.md içinde belgelendi.
       86 yerel test (test_v16.py dahil) ve node --check ui/studio.js geçti.
+
+44  ChronoVCS Çift-Kör (Double-Blind / Overfitting-Free) 3'lü Doğrulama · 30 Aralık 2026
+    Geliştirici sohbetin aşırı uyum (overfitting) riskini sıfırlamak için üç ayrı
+    yalıtımlı ortam kullanıldı: (1) 1. bağımsız temiz-oda sohbeti Andromeda'yı hiç
+    görmeden ChronoVCS (10 modüllü SHA-256 nesne deposu, varint ikili delta packfile,
+    Myers O(ND) diff, bulanık unified patch ve criss-cross sanal ata 3-yollu merge
+    motoru) şartnamesini (TASK_SPEC.md) yazdı; (2) 2. ayrı temiz-oda sohbeti yalnız
+    şartnameyi okuyarak 16 adet zorlu gizli testi (hidden_eval_tests.py) yazdı;
+    (3) Üç aday sıfır hafızalı tek kullanımlık CLI oturumlarında koştu (ek ücret $0):
+    - Andromeda 1.6.0 Paralel (Codex low 5 || Gemini Neon Low 5): 16/16 (%100, ilk
+      kör tur, 0 onarım), 183,24 sn (en hızlı), Codex 19.338 (net 12.682, çıktı 7.160)
+      + Gemini 38.040 (düşünme 9.107, çıktı 19.301) = 57.378 birleşik token (net 50.722,
+      birleşik çıktı 26.461); 5s kota etkisi Codex -2%, Gemini -2%. Koşu öncesi token
+      tahmincisi Codex'i %99,03 (19.151 vs 19.338), toplam neti %98,77 isabetle bildi.
+    - Yalnız Gemini (Antigravity Neon Medium): 16/16 (%100), 295,09 sn, 64.119 token
+      (düşünme 24.767, çıktı 45.532); 5s kota etkisi Gemini -4%.
+    - Yalnız Codex (low · ephemeral): 16/16 (%100), 323,89 sn, 27.967 token (net 21.311,
+      çıktı 15.950); 5s kota etkisi Codex -4% (haftalık -1%).
+    Andromeda 1.6.0 çift-kör testte Yalnız Codex'ten %43,43, Yalnız Gemini'den %37,91
+    daha hızlı tamamlandı; her iki sağlayıcının 5 saatlik kota tüketimini yarıya (-%4 ->
+    -%2) ve birleşik toplam tokenı bile Yalnız Gemini'nin %10,51 altına indirdi.

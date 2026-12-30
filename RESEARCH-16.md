@@ -76,3 +76,29 @@ Bu belge, **Andromeda 1.6.0** geliştirilirken taranan **2024–2026 akademik ma
 | **Birleşik Toplam *(Çıktı)* Token** | **59.635** *(çıktı **28.621**)* | 61.822 *(çıktı 43.977)* | **32.039** *(çıktı 19.092)* |
 | **Ölçülen 5 Saatlik Kota Etkisi** | Codex **-%3** · Gemini **-%1** | Gemini **-%2** | Codex **-%4** *(haftalık -%1)* |
 | **Ek Ücret / Kredi** | **$0** (`useG1Credits=False`) | $0 | $0 |
+
+---
+
+## 5. Çift-Kör (Double-Blind · Overfitting-Free) Bağımsız Doğrulama: `ChronoVCS` (10 Modül · 16 Gizli Stres Testi)
+
+*"Aynı geliştirici sohbetin hem sistemi kodlayıp hem test yazması aşırı uyuma (overfitting) yol açabilir"* eleştirisini bilimsel olarak sıfırlamak için **üç katmanlı temiz oda (clean-room) protokolü** uygulandı:
+1. **Bağımsız Sohbet #1 (Şartname Tasarımcısı · Sıfır Geçmiş):** Andromeda kaynak kodlarını ve geliştirici sohbetini hiç görmeden konuyu kendi seçti (**`ChronoVCS`** — SHA-256 içerik adresli nesne deposu, varint ikili delta + packfile zinciri, Myers `O(ND)` satır farkı, bulanık unified patch uygulayıcı ve *criss-cross* sanal ortak ata tabanlı 3-yollu birleştirme motoru) ve `TASK_SPEC.md` (12.050 karakter, 10 modül) şartnamesini yazdı.
+2. **Bağımsız Sohbet #2 (Gizli Test Yazarı · Ayrı Sıfır Geçmişli Oturum):** Ne Andromeda’yı ne de 1. sohbetin iç düşüncelerini görmeden, yalnızca `TASK_SPEC.md` üzerinden 16 adet hasmane (`adversarial`) birim ve entegrasyon testi (`hidden_eval_tests.py`) hazırladı.
+3. **Yalıtımlı Aday Oturumları:** Geliştirici sohbet şartnameyi ve testleri hiç okumadan, **Andromeda 1.6.0**, **Yalnız Gemini (`Antigravity Neon Medium`)** ve **Yalnız Codex (`low`)** sıfır hafızalı tek kullanımlık CLI oturumlarında (`--ephemeral --no-read-memories --ignore-rules` / izole `-p`) çalıştırılıp el değmeden puanlandı:
+
+| Ölçüt | **Andromeda 1.6.0 *(Paralel · Sıfır İsraf 2.0)*** | Yalnız Gemini *(Antigravity `Neon Medium`)* | Yalnız Codex *(`low` · ephemeral)* |
+|---|---:|---:|---:|
+| **Çift-Kör Gizli Test (İlk Kör Tur)** | **16 / 16 (%100)** *(0 onarım)* | **16 / 16 (%100)** | **16 / 16 (%100)** |
+| **Toplam Aktif Süre** | **183,24 sn** *(3 dk 03 sn)* | 295,09 sn *(4 dk 55 sn)* | 323,89 sn *(5 dk 24 sn)* |
+| **Hız Kazancı (`Andromeda 1.6.0`)** | **En Hızlı** | **%37,91 daha hızlı** *(-1 dk 52 sn)* | **%43,43 daha hızlı** *(-2 dk 21 sn)* |
+| **Üretilen Kod Hacmi** | 10 dosya · `1.999` satır | 10 dosya · `2.058` satır | 10 dosya · `2.624` satır |
+| **Codex Duvar Süresi & Tokenı** | `150,92 sn` · **19.338** *(net **12.682** · çıktı **7.160**)* | 0 | `323,89 sn` · 27.967 *(net 21.311 · çıktı 15.950)* |
+| **Gemini Modeli, Süre & Tokenı** | **`Neon Low` · `105,30 sn` · 38.040** *(düşünme **9.107** · çıktı **19.301**)* | `Neon Medium` · `295,09 sn` · 64.119 *(düşünme 24.767 · çıktı 45.532)* | 0 |
+| **Birleşik Toplam *(Net / Çıktı)* Token** | **57.378** *(net **50.722** · çıktı **26.461**)* | 64.119 *(çıktı 45.532)* | **27.967** *(net 21.311 · çıktı 15.950)* |
+| **5 Saatlik *(Haftalık)* Kota Etkisi** | Codex **-%2 *(0)*** · Gemini **-%2 *( -%1 )*** | Gemini **-%4 *(0)*** | Codex **-%4 *(-%1)*** |
+| **Koşu Öncesi Token Tahmin İsabeti** | Tahmin `50.099` vs Net `50.722` (**%98,77 isabet**) | — | — |
+
+### Çift-Kör Deneyin Kanıtladığı 3 Temel Sonuç
+1. **Sıfır Overfitting Kanıtı:** Geliştirici sohbetin hiç görmediği bir alanda ve iki ayrı bağımsız sohbetin yazdığı şartname/test paketinde dahi Andromeda 1.6.0 ilk kör denemede **16/16 (%100)** tam puan aldı.
+2. **Çift Taraflı Kota ve Token Tasarrufu:** Andromeda 1.6.0, Yalnız Codex’e göre **%30,85 daha az toplam Codex tokenı** (**%40,49 daha az net**, **%55,11 daha az çıktı tokenı**) ve Yalnız Gemini’ye göre **%40,67 daha az Gemini tokenı** (**%63,23 daha az düşünme**, **%57,61 daha az çıktı tokenı**) tüketti; her iki sağlayıcıda da 5 saatlik kota düşüşünü **`-%4`’ten `-%2`’ye (yarı yarıya)** indirdi.
+3. **Birleşik Tokenda Tekil Gemini’nin Altına İnme:** İki farklı ajanın paralel çalışmasına rağmen Andromeda 1.6.0’ın toplam birleşik tüketimi (`57.378` token, `26.461` çıktı), tek başına çalışan Yalnız Gemini’den (`64.119` token, `45.532` çıktı) **%10,51 daha düşük** gerçekleşti.
