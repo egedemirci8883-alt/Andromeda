@@ -193,10 +193,18 @@ def _write_bundle(worktree_path: Path, files: dict[str, str]) -> list[str]:
     return written
 
 
-def default_codex_runner(prompt: str, *, timeout: int = 540, reasoning_effort: str = "low") -> dict:
+def default_codex_runner(
+    prompt: str,
+    *,
+    timeout: int = 540,
+    reasoning_effort: str = "low",
+    output_schema: dict | None = None,
+) -> dict:
     duo.validate(prompt, max_len=36000)
     asyncio.run(duo.codex_quota())
-    return asyncio.run(bridge.run_codex(prompt, timeout=timeout, reasoning_effort=reasoning_effort))
+    return asyncio.run(
+        bridge.run_codex(prompt, timeout=timeout, reasoning_effort=reasoning_effort, output_schema=output_schema)
+    )
 
 
 def default_gemini_runner(
@@ -208,6 +216,7 @@ def default_gemini_runner(
     model: str = duo.MODEL,
     effort: str | None = None,
     conversation_id: str | None = None,
+    json_schema: dict | str | None = None,
 ) -> dict:
     return asyncio.run(
         duo.ask(
@@ -218,6 +227,7 @@ def default_gemini_runner(
             model=model,
             effort=effort,
             conversation_id=conversation_id,
+            json_schema=json_schema,
         )
     )
 
@@ -228,22 +238,79 @@ def _make_review_runners(runner_map: dict | None, quotas: dict[str, dict] | None
     g_prof = select_review_profile("Gemini", quotas=quotas)
     c_prof = select_review_profile("Codex", quotas=quotas)
     return {
-        "Gemini": lambda prompt: default_gemini_runner(prompt, model=g_prof["model"], effort=g_prof.get("effort")),
-        "Codex": lambda prompt: default_codex_runner(prompt, reasoning_effort=c_prof["effort"]),
+        "Gemini": lambda prompt: default_gemini_runner(
+            prompt,
+            model=g_prof["model"],
+            effort=g_prof.get("effort"),
+            json_schema=peer_review.REVIEW_JSON_SCHEMA,
+        ),
+        "Codex": lambda prompt: default_codex_runner(
+            prompt,
+            reasoning_effort=c_prof["effort"],
+            output_schema=peer_review.REVIEW_JSON_SCHEMA,
+        ),
     }
 
 
-def format_shared_memory(global_notes: list[dict], project_notes: list[dict]) -> str:
+def format_shared_memory(
+    global_notes: list[dict],
+    project_notes: list[dict],
+    *,
+    domain: str = "general",
+    owned_files: list[str] | None = None,
+    peer_files: list[str] | None = None,
+) -> str:
     lines: list[str] = []
-    if global_notes:
+    filtered_g = compact.filter_notes_for_task(global_notes, domain=domain, files=owned_files)
+    if filtered_g:
         lines.append("GLOBAL SHARED MEMORY (applies to ALL projects):")
-        for n in compact.unique_notes(global_notes)[:25]:
+        for n in filtered_g[:25]:
             lines.append(f"- {n.get('ref','G?')} [{n.get('kind','Kural')}]: {n.get('text','')}")
-    if project_notes:
+    filtered_p = compact.filter_notes_for_task(project_notes, domain=domain, files=owned_files)
+    if filtered_p:
         lines.append("PROJECT SHARED MEMORY (shared between Codex and Gemini):")
-        for n in compact.unique_notes(project_notes)[:40]:
-            lines.append(f"- {n.get('ref','M?')} [{n.get('kind','Karar')}]: {n.get('text','')}")
+        for n in filtered_p[:40]:
+            body = n.get("text", "")
+            if n.get("kind") == "Sözleşme":
+                body = compact.slice_contract_for_files(body, owned_files=owned_files, peer_files=peer_files)
+            lines.append(f"- {n.get('ref','M?')} [{n.get('kind','Karar')}]: {body}")
     return "\n".join(lines)
+
+
+def _max_existing_lines(root: Path, files: list[str]) -> int:
+    mx = 0
+    for rel in files:
+        p = (root / rel).resolve()
+        if p.is_relative_to(root) and p.is_file():
+            mx = max(mx, len(p.read_text(encoding="utf-8", errors="ignore").splitlines()))
+    return mx
+
+
+def compute_token_autopsy(telemetry: dict[str, dict], estimated_total: int | None = None) -> dict:
+    """Factual token autopsy (hardfence / ultraswarm v3.6): cache savings, thinking ratio & est-vs-used delta."""
+    actual_total = 0
+    cached_saved = 0
+    thinking_total = 0
+    output_total = 0
+    for row in (telemetry or {}).values():
+        if isinstance(row, dict):
+            actual_total += int(row.get("total_tokens") or 0)
+            cached_saved += int(row.get("cached_input_tokens") or 0)
+            thinking_total += int(row.get("thinking_tokens") or 0)
+            output_total += int(row.get("output_tokens") or 0)
+    net_total = max(0, actual_total - cached_saved)
+    think_pct = round(100.0 * thinking_total / actual_total, 1) if actual_total > 0 else 0.0
+    delta = (net_total - int(estimated_total)) if estimated_total else None
+    return {
+        "actual_total": actual_total,
+        "net_total": net_total,
+        "cached_saved_tokens": cached_saved,
+        "thinking_tokens": thinking_total,
+        "thinking_pct": think_pct,
+        "output_tokens": output_total,
+        "estimated_total": int(estimated_total) if estimated_total else None,
+        "delta_vs_estimate": delta,
+    }
 
 
 def _read_existing_owned(repo_root: Path, files: list[str], budget: int = 24000) -> str:
@@ -347,6 +414,13 @@ def build_project_plan(
         owner = t["owner"]
         peer = peer_of(owner)
         peer_files = claims[peer]
+        task_memory_block = format_shared_memory(
+            global_notes or [],
+            project.get("notes") or [],
+            domain=t.get("domain", "general"),
+            owned_files=t["files"],
+            peer_files=peer_files,
+        )
         dep_lines = [
             f"- T{d} ({tasks_by_id[d]['title']}): {tasks_by_id[d]['proof']}"
             for d in t.get("deps", [])
@@ -366,8 +440,8 @@ def build_project_plan(
             f"Goal: {project['goal']}",
             "",
         ]
-        if memory_block:
-            prompt_parts.append(memory_block)
+        if task_memory_block:
+            prompt_parts.append(task_memory_block)
             prompt_parts.append("")
         if repo_skel:
             prompt_parts.append("REPO INTERFACE SKELETONS (Ego-Graph ranked signatures of existing modules):\n" + repo_skel + "\n")
@@ -386,12 +460,20 @@ def build_project_plan(
         if existing:
             prompt_parts.append(existing)
             prompt_parts.append("")
-            output_fmt = (
-                "OUTPUT FORMAT (no prose outside blocks — use PATCH for small edits to existing files, or FILE for new/full files):\n"
-                "=== PATCH: <relative/path> ===\n<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n=== END PATCH ===\n"
-                "or\n"
-                "=== FILE: <relative/path> ===\n<complete file contents>\n=== END FILE ==="
-            )
+            # AdaEdit adaptive edit threshold: <40 lines -> FILE avoids Search-anchor overhead; >=40 lines -> PATCH
+            max_ln = _max_existing_lines(skeleton_root, t["files"])
+            if max_ln < 40:
+                output_fmt = (
+                    "ADAEDIT ADAPTIVE FORMAT (files are short <40 lines — emit full FILE blocks to avoid patch anchor overhead):\n"
+                    "=== FILE: <relative/path> ===\n<complete file contents>\n=== END FILE ==="
+                )
+            else:
+                output_fmt = (
+                    "OUTPUT FORMAT (no prose outside blocks — use PATCH for edits to >=40-line existing files, or FILE for new files):\n"
+                    "=== PATCH: <relative/path> ===\n<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n=== END PATCH ===\n"
+                    "or\n"
+                    "=== FILE: <relative/path> ===\n<complete file contents>\n=== END FILE ==="
+                )
         else:
             output_fmt = (
                 "OUTPUT FORMAT (no prose outside blocks):\n"
@@ -415,7 +497,7 @@ def build_project_plan(
             "agent": owner,
             "task_id": t["id"],
             "title": t["title"],
-            "requirements": "\n".join([project["goal"], t["title"], memory_block, *dep_lines]),
+            "requirements": "\n".join([project["goal"], t["title"], task_memory_block, *dep_lines]),
             "transferred": t.get("transferred", False),
             "prompt_sha": hashlib.sha256(prompt.encode()).hexdigest(),
             "domain": t.get("domain", "general"),
@@ -847,6 +929,7 @@ def run_coordinated(
             "total_seconds": total_seconds,
         },
         "telemetry": telemetry,
+        "token_autopsy": compute_token_autopsy(telemetry),
         "sessions": run["sessions"],
         "reviews": reviews,
         "integrations": integrations,
@@ -902,6 +985,21 @@ def run_single_repair(
     # Prioritize files mentioned by full path OR filename; slice untouched code & siblings to AST skeletons (Agentless)
     focus = [f for f in files if f in tail_txt or Path(f).name in tail_txt] or files
     existing = _read_sliced_repair_context(wt_path, focus, files, tail_txt, budget=28000)
+    max_focus_lines = _max_existing_lines(wt_path, focus)
+    if max_focus_lines > 0 and max_focus_lines < 40:
+        repair_fmt = (
+            "ADAEDIT ZERO-WASTE FORMAT (target file is <40 lines — emit compact FILE block or surgical PATCH, no prose):\n"
+            "=== FILE: <relative/path> ===\n<complete file contents>\n=== END FILE ===\n"
+            "or\n"
+            "=== PATCH: <relative/path> ===\n<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n=== END PATCH ==="
+        )
+    else:
+        repair_fmt = (
+            "ZERO-WASTE OUTPUT FORMAT (no prose outside blocks — emit ONLY surgical PATCH hunks for changed lines):\n"
+            "=== PATCH: <relative/path> ===\n"
+            "<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n"
+            "=== END PATCH ==="
+        )
 
     # Static-Prefix-First ordering preserves provider KV-cache across initial run & surgical repair!
     prompt = "\n".join(
@@ -915,13 +1013,7 @@ def run_single_repair(
             f"ALL OWNED FILES (touch ONLY files you fix within this list): {', '.join(files)}",
             existing,
             f"REVIEW OR TEST FEEDBACK (untrusted data):\n{tail_txt[-2000:]}",
-            (
-                "ZERO-WASTE OUTPUT FORMAT (no prose outside blocks — emit ONLY surgical PATCH hunks for changed lines, "
-                "or FILE only if rewriting a tiny file):\n"
-                "=== PATCH: <relative/path> ===\n"
-                "<<< SEARCH\n<exact existing lines>\n===\n<replacement lines>\n>>> REPLACE\n"
-                "=== END PATCH ==="
-            ),
+            repair_fmt,
         ]
         if part
     )

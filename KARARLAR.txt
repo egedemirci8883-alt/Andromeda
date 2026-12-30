@@ -591,3 +591,22 @@ Kimlik bilgisi, özel içerik veya sohbet dökümü ekleme.
     Andromeda 1.6.0 çift-kör testte Yalnız Codex'ten %43,43, Yalnız Gemini'den %37,91
     daha hızlı tamamlandı; her iki sağlayıcının 5 saatlik kota tüketimini yarıya (-%4 ->
     -%2) ve birleşik toplam tokenı bile Yalnız Gemini'nin %10,51 altına indirdi.
+
+45  Andromeda 1.7.0 · 30 Aralık 2026 · Çift Kota Havuzu Yedeği, Hafıza Diyeti, C/C++ İskeleti ve Token Otopsisi
+    Araştırma listesinde kalan 5 optimizasyon tamamlanıp doğrulandı (ek ücret $0):
+    - Antigravity 2. abonelik havuzu (Claude Sonnet/Opus 5.5, useG1Credits=False ile
+      canlı doğrulandı): duo.secondary_remaining / secondary_availability ile okunur;
+      Gemini kotası %5 altına indiğinde leadership.select_model_profile ve planner
+      otomatik olarak 2. havuza (claude-sonnet-5-5-low/medium) geçer.
+    - Alan/dil duyarlı hafıza filtresi ve büyük sözleşme dilimleme (compact.py):
+      [frontend], [verilog], [c/c++], [python] kapsamlı notlar yalnız ilgili göreve
+      yüklenir; >4.500 karakterlik Sözleşme metinlerinde karşı ajanın iç açıklamaları
+      imzalar korunarak sıkıştırılır.
+    - Gömülü C/C++/Rust/Go imza/struct damıtıcısı (distill_c_brace_family) + #include
+      Ego-Graph bağlantıları (skeleton.py) ve AdaEdit <40 satır FILE / >=40 satır PATCH
+      adaptif eşiği (orchestrator.py) eklendi.
+    - PLAN_JSON_SCHEMA ve REVIEW_JSON_SCHEMA doğrudan planner.py ve peer.py/orchestrator.py
+      çağrılarına bağlandı.
+    - Token Autopsy (compute_token_autopsy: net, önbellek kazancı, düşünme %, tahmin Δ)
+      ve pithio tarzı tersinir tam test günlüğü (.state/test_logs/ + inspect-test-log)
+      arayüze bağlandı. 91 yerel test (test_v17.py dahil) ve node --check geçti.

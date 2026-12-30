@@ -39,6 +39,11 @@ GEMINI_MODELS = (
     "gemini-4-carbon-low",
     "gemini-4-carbon-medium",
     "gemini-4-carbon-high",
+    "claude-sonnet-5-5-low",
+    "claude-sonnet-5-5-medium",
+    "claude-sonnet-5-5-high",
+    "claude-opus-5-5-low",
+    "claude-opus-5-5-medium",
 )
 GEMINI_MODEL_LABELS = {
     "gemini-4-hydrogen-low": "Gemini Hydrogen (Low)",
@@ -52,6 +57,11 @@ GEMINI_MODEL_LABELS = {
     "gemini-4-carbon-low": "Gemini Carbon (Low)",
     "gemini-4-carbon-medium": "Gemini Carbon (Medium)",
     "gemini-4-carbon-high": "Gemini Carbon (High)",
+    "claude-sonnet-5-5-low": "Antigravity · Claude Sonnet 5.5 (Low · 2. Havuz)",
+    "claude-sonnet-5-5-medium": "Antigravity · Claude Sonnet 5.5 (Medium · 2. Havuz)",
+    "claude-sonnet-5-5-high": "Antigravity · Claude Sonnet 5.5 (High · 2. Havuz)",
+    "claude-opus-5-5-low": "Antigravity · Claude Opus 5.5 (Low · 2. Havuz)",
+    "claude-opus-5-5-medium": "Antigravity · Claude Opus 5.5 (Medium · 2. Havuz)",
 }
 CODEX_EFFORTS = ("low", "medium", "high")
 CODEX_EFFORT_LABELS = {
@@ -189,7 +199,21 @@ def select_model_profile(
         }
 
     quota_downshift = False
+    pool_failover = False
     if agent == "Gemini":
+        q_3p = _min_quota((quotas or {}).get("Antigravity3P"))
+        if q_min is not None and q_min < LOW_QUOTA_PCT and q_3p is not None and q_3p >= 10:
+            model = "claude-sonnet-5-5-medium" if difficulty == "complex" and q_3p >= 25 else "claude-sonnet-5-5-low"
+            return {
+                "agent": "Gemini",
+                "model": model,
+                "effort": _gemini_effort_for(model),
+                "label": GEMINI_MODEL_LABELS[model],
+                "auto": True,
+                "quota_downshift": True,
+                "pool_failover": True,
+                "reason": "Gemini kotası %5 altında; Antigravity 2. kota havuzuna (Claude Sonnet 5.5 · ek ücretsiz) otomatik geçildi.",
+            }
         if difficulty == "simple" or (domain == "docs" and difficulty != "complex"):
             model = "gemini-4-hydrogen-low"
             reason = "Basit/belge görevi için en hafif model seçildi (minimum token)."
@@ -233,6 +257,7 @@ def select_model_profile(
             "label": GEMINI_MODEL_LABELS[model],
             "auto": True,
             "quota_downshift": quota_downshift,
+            "pool_failover": pool_failover,
             "reason": reason,
         }
 
@@ -265,6 +290,18 @@ def select_review_profile(reviewer: str, *, quotas: dict[str, dict] | None = Non
     q_min = _min_quota((quotas or {}).get(reviewer))
     conserve = q_min is not None and q_min < CONSERVE_QUOTA_PCT
     if reviewer == "Gemini":
+        q_3p = _min_quota((quotas or {}).get("Antigravity3P"))
+        if q_min is not None and q_min < LOW_QUOTA_PCT and q_3p is not None and q_3p >= 10:
+            return {
+                "agent": "Gemini",
+                "model": "claude-sonnet-5-5-low",
+                "effort": "low",
+                "label": GEMINI_MODEL_LABELS["claude-sonnet-5-5-low"],
+                "auto": True,
+                "quota_downshift": True,
+                "pool_failover": True,
+                "reason": "Gemini kotası %5 altında; inceleme Antigravity 2. kota havuzuna (Claude Sonnet 5.5 Low) yönlendirildi.",
+            }
         model = "gemini-4-hydrogen-low" if conserve else "gemini-4-hydrogen-medium"
         return {
             "agent": "Gemini",

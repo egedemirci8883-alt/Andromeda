@@ -7,6 +7,17 @@ from .duo import validate
 from .worktree import _git
 from .review import APPROVE, CHANGES_REQUESTED
 
+REVIEW_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verdict": {"type": "string", "enum": [APPROVE, CHANGES_REQUESTED]},
+        "criteria_checked": {"type": "boolean"},
+        "summary": {"type": "string"},
+    },
+    "required": ["verdict", "criteria_checked", "summary"],
+    "additionalProperties": False,
+}
+
 
 def _parse_review_json(raw: str) -> dict:
     if not isinstance(raw, str) or not raw.strip():

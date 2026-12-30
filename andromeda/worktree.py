@@ -20,7 +20,7 @@ import unicodedata
 from pathlib import Path
 
 from .bridge import clean_env
-from .core import Blocked
+from .core import Blocked, STATE
 from .hardfence import distill_test_output
 
 AGENTS = ("Codex", "Gemini")
@@ -477,6 +477,19 @@ def _abort_merge(root: Path) -> None:
         _git(root, "merge", "--abort")
 
 
+def _persist_raw_test_log(branch: str, raw_text: str) -> None:
+    """Reversible output compression (pithio pattern): store full raw log locally in .state while LLM reads distilled trace."""
+    if not raw_text:
+        return
+    try:
+        slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", branch).strip("_")[:90] or "latest"
+        log_dir = STATE / "test_logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        (log_dir / f"{slug}.log").write_text(raw_text[-120000:], encoding="utf-8", errors="replace")
+    except OSError:
+        pass
+
+
 def integrate_branch(
     integration_wt: str | Path,
     source_branch: str,
@@ -586,6 +599,7 @@ def integrate_branch(
         )
         rc = test_run.returncode
         combined = ((test_run.stdout or "") + "\n" + (test_run.stderr or "")).strip()
+        _persist_raw_test_log(source_branch, combined)
         tail = distill_test_output(combined, max_chars=2200)
     except (FileNotFoundError, OSError):
         _abort_merge(root)
@@ -758,7 +772,9 @@ def integrate_pair_atomic(
         except subprocess.TimeoutExpired:
             return {"ok": False, "status": "TEST_TIMEOUT", "output_tail": "TEST_TIMEOUT"}
         combined_out = ((tr.stdout or "") + "\n" + (tr.stderr or "")).strip()
-        tail = combined_out[-600:] if combined_out else ""
+        for br_name, _ in branches:
+            _persist_raw_test_log(br_name, combined_out)
+        tail = distill_test_output(combined_out, max_chars=2200)
         if tr.returncode != 0:
             return {"ok": False, "status": "TEST_FAILED", "returncode": tr.returncode, "output_tail": tail}
     finally:

@@ -2,6 +2,24 @@
 
 Geçmiş, saklanan sürüm arşivlerinden yeniden oluşturuldu. Git kayıtları içe aktarma zamanını gösterir. Herkese açık kopyalarda kişisel yapılandırmalar ve çalışma verileri bulunmaz. Etiketler bu kopyaları işaret eder.
 
+## 1.7.0 · Çift Kota Havuzu Yedeği, Görev Duyarlı Hafıza Diyeti, C/C++ İskeleti ve Token Otopsisi
+
+Araştırma ve literatür taramasının kalan tüm yüksek getirili bulguları tamamlandı ([RESEARCH-16.md](RESEARCH-16.md)):
+
+* **1. Antigravity 2. Kota Havuzu (`3P · Claude Sonnet/Opus 5.5`) Görünürlüğü ve Sıfır Ücretli Otomatik Yedekleme (`duo.py`, `leadership.py`, `panel.py`, `app.py`, `ui/studio.js`):**
+  * `agy usage --json` içindeki bağımsız 2. abonelik havuzu (`secondary_remaining`) artık canlı okunur ve arayüzde/doktorda gösterilir.
+  * Ana Gemini 5 saatlik veya haftalık kotası `%5` altına düştüğünde (`AGY_QUOTA`), `useG1Credits=False` (sıfır ek ücret) kilidi korunarak görevler ve incelemeler otomatik olarak Antigravity’nin 2. kota havuzuna (`claude-sonnet-5-5-low` / `medium`) yönlendirilir (`pool_failover=True`).
+* **2. Alan/Dil Duyarlı Akıllı Hafıza Filtresi ve Büyük Sözleşme Dilimleme (`compact.py`, `orchestrator.py` — *`claude-token-optimizer` & `OverThink` `arXiv:2502.02542`*):**
+  * `[frontend]`, `[backend]`, `[verilog]`, `[python]`, `[c/c++]`, `[js]`, `[docs]` kapsam etiketli kurallar yalnız eşleşen görevlere aktarılır.
+  * `>4.500` karakterlik çok modüllü `Sözleşme` metinlerinde ajanın kendi dosyaları ve ortak tipler birebir korunurken, karşı ajanın iç uygulama paragrafları imza satırları korunarak sıkıştırılır.
+* **3. Gömülü C / C++ / Rust / Go İskelet Damıtıcısı + `#include` Ego-Graph ve `AdaEdit` `<40` Satır Eşiği (`skeleton.py`, `orchestrator.py`):**
+  * `.c/.h/.cpp/.hpp/.rs/.go` dosyaları için süslü parantez derinlikli deterministik imza, `#define`, `typedef/struct/enum` damıtıcısı (`distill_c_brace_family`) ve `#include` / `use` bağımlılık grafiği eklendi.
+  * *AdaEdit* makalesi doğrultusunda `<40` satırlık küçük mevcut dosyalarda `<<< SEARCH` çapa tekrarı vergisini önlemek için otomatik `=== FILE ===`, `≥40` satırlık dosyalarda cerrahi `=== PATCH ===` seçilir.
+* **4. Çözücü Seviyesi JSON Şema Kilidi (`planner.py`, `peer.py`):**
+  * `PLAN_JSON_SCHEMA` ve `REVIEW_JSON_SCHEMA` doğrudan `duo.ask(..., json_schema=...)` ve `bridge.run_codex(..., output_schema=...)` çağrılarına bağlandı.
+* **5. `Token Autopsy` ve Tersinir Yerel Test Günlüğü (`orchestrator.py`, `worktree.py`, `panel.py`, `studio.py`, `ui/studio.js` — *`hardfence`, `ultraswarm v3.6`, `pithio`*):**
+  * Koşu başına gerçek *Net Token*, *Önbellek Kazancı*, *Düşünme Oranı (%)* ve *Tahmin Farkı (Δ)* otopsisi kaydedilir; LLM’e damıtılmış test özeti giderken tam ham test çıktısı sıfır tokenla `.state/test_logs/` altında saklanıp arayüzdeki **Test günlüğü** düğmesiyle incelenir. **91/91** yerel test geçti.
+
 ## 1.6.0 · Sıfır İsraf 2.0, Literatür/Açık Kaynak Sentezi ve Deterministik Güvenlik Kapıları
 
 2024–2026 akademik literatürü (*Agentless* `arXiv:2407.01489`, *RepoGraph* `arXiv:2410.14684`, *LocAgent* `arXiv:2503.09089`, *AdaEdit*, *Chain of Draft* `arXiv:2502.18600`, *TALE* `arXiv:2412.18547`, *AgentPrune/AgentDropout*, *AgentDiet* ve `arXiv:2607.12161`) ile benzer açık kaynak GitHub projeleri (`mikaozhao-dot/hardfence`, `rtk-ai/rtk`, `allenjoseph05/pithio`, `fubak/ultraswarm`, `supernovae/SwarmOS`, `Aider-AI/aider`, `toon-format/toon`) taranarak geliştirildi. Ayrıntılı kaynakça ve yöntem raporu: [RESEARCH-16.md](RESEARCH-16.md).

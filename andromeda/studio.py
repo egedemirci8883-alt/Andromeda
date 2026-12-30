@@ -79,7 +79,7 @@ def _clean_quotas(raw):
     if not isinstance(raw, dict):
         return None
     out = {}
-    for agent in ("Codex", "Gemini"):
+    for agent in ("Codex", "Gemini", "Antigravity3P"):
         q = raw.get(agent)
         if isinstance(q, dict):
             item = {}
@@ -543,6 +543,7 @@ def transact(root, data):
                     total_seconds=float(rec.get("total_seconds") or 0.0),
                     parallel_seconds=float(rec.get("parallel_seconds") or 0.0),
                     telemetry=clean_tel,
+                    token_autopsy=rec.get("token_autopsy") if isinstance(rec.get("token_autopsy"), dict) else None,
                     integrations=rec.get("integrations", []),
                     quota_before=rec.get("quota_before"),
                     quota_after=rec.get("quota_after"),
@@ -625,6 +626,7 @@ def transact(root, data):
         codex_cached_tok = sum((r.get("telemetry", {}).get("Codex") or {}).get("cached_input_tokens", 0) for r in runs)
         codex_out_tok = sum((r.get("telemetry", {}).get("Codex") or {}).get("output_tokens", 0) for r in runs)
         gemini_total_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("total_tokens", 0) for r in runs)
+        gemini_cached_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("cached_input_tokens", 0) for r in runs)
         gemini_think_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("thinking_tokens", 0) for r in runs)
         gemini_out_tok = sum((r.get("telemetry", {}).get("Gemini") or {}).get("output_tokens", 0) for r in runs)
         metrics = dict(
@@ -643,8 +645,10 @@ def transact(root, data):
                 codex_net=max(0, codex_total_tok - codex_cached_tok),
                 codex_output=codex_out_tok,
                 gemini_total=gemini_total_tok,
+                gemini_cached=gemini_cached_tok,
                 gemini_thinking=gemini_think_tok,
                 gemini_output=gemini_out_tok,
+                cached_saved_total=codex_cached_tok + gemini_cached_tok,
                 combined_total=codex_total_tok + gemini_total_tok,
             ),
         )

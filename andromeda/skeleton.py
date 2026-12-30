@@ -24,6 +24,8 @@ _JS_IMPORT_RE = re.compile(
     r"""(?:import\s+.*?\s+from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\))"""
 )
 _VERILOG_INST_RE = re.compile(r"(?m)^\s*([A-Za-z_][A-Za-z0-9_$]*)\s+(?:#\s*\([^;]*?\)\s*)?[A-Za-z_][A-Za-z0-9_$]*\s*\(")
+_C_INCLUDE_RE = re.compile(r'(?m)^\s*#\s*include\s*[<"]([^>"]+)[>"]')
+_RUST_GO_USE_RE = re.compile(r'(?m)^\s*(?:use\s+([A-Za-z0-9_:]+)|import\s+"([^"]+)")')
 _VERILOG_KEYWORDS = frozenset({
     "module", "endmodule", "if", "else", "case", "for", "while", "always", "assign",
     "begin", "end", "function", "task", "generate", "initial", "posedge", "negedge",
@@ -126,12 +128,51 @@ def distill_verilog(source: str) -> str:
     return "\n".join(line.strip() for line in clean.splitlines()[:25] if line.strip())
 
 
+def distill_c_brace_family(source: str) -> str:
+    """Deterministic brace-depth signature distiller for C, C++, Rust, and Go (80-95% compression)."""
+    clean = re.sub(r"//[^\n]*", "", source)
+    clean = re.sub(r"/\*.*?\*/", "", clean, flags=re.S)
+    out: list[str] = []
+    depth = 0
+    in_type_block = False
+    for raw_ln in clean.splitlines():
+        st = raw_ln.strip()
+        if not st:
+            continue
+        opens = st.count("{")
+        closes = st.count("}")
+        if depth == 0:
+            if st.startswith("#define "):
+                out.append(st[:90])
+            elif any(st.startswith(kw) for kw in ("typedef ", "struct ", "enum ", "class ", "pub struct ", "pub enum ", "pub trait ", "type ")):
+                out.append(st)
+                if opens > closes:
+                    in_type_block = True
+            elif "(" in st and not st.startswith(("#", "if", "for", "while", "switch")):
+                sig = st.split("{", 1)[0].strip().rstrip(";")
+                if sig:
+                    out.append(sig + ";")
+        elif depth == 1 and in_type_block:
+            # Keep struct/enum field declarations (1 level inside type block)
+            if "(" not in st or st.endswith((";", ",")):
+                out.append("  " + st[:80])
+        depth = max(0, depth + opens - closes)
+        if depth == 0 and in_type_block:
+            out.append("};")
+            in_type_block = False
+    if out:
+        return "\n".join(out[:60])
+    return "\n".join(line.strip() for line in clean.splitlines()[:25] if line.strip())
+
+
 def distill_source(rel_path: str, source: str) -> str:
     suf = Path(rel_path).suffix.lower()
     if suf == ".py":
         return distill_python(source)
     if suf in (".v", ".sv", ".vh", ".svh"):
         return distill_verilog(source)
+    if suf in (".c", ".h", ".cpp", ".hpp", ".cc", ".hh", ".rs", ".go"):
+        return distill_c_brace_family(source)
     if suf in (".js", ".mjs", ".ts", ".tsx"):
         hits = [m.group(0).strip() for m in _JS_SIG_RE.finditer(source)]
         if hits:
@@ -168,6 +209,15 @@ def _extract_ref_tokens(rel_path: str, source: str) -> set[str]:
             tok = m.group(1).lower()
             if tok not in _VERILOG_KEYWORDS:
                 refs.add(tok)
+    elif suf in (".c", ".h", ".cpp", ".hpp", ".cc", ".hh"):
+        for m in _C_INCLUDE_RE.finditer(source):
+            refs.add(Path(m.group(1)).stem.lower())
+    elif suf in (".rs", ".go"):
+        for m in _RUST_GO_USE_RE.finditer(source):
+            raw = m.group(1) or m.group(2) or ""
+            for part in re.split(r"[:/]", raw):
+                if part:
+                    refs.add(part.lower())
     return refs
 
 
@@ -192,7 +242,7 @@ def distill_repo_skeletons(
         if fp.is_relative_to(root) and fp.is_file():
             focus_refs |= _extract_ref_tokens(f, fp.read_text(encoding="utf-8", errors="ignore"))
 
-    exts = {".py", ".v", ".sv", ".vh", ".js", ".ts"}
+    exts = {".py", ".v", ".sv", ".vh", ".js", ".ts", ".c", ".h", ".cpp", ".hpp", ".cc", ".rs", ".go"}
     candidates: list[tuple[str, str, set[str]]] = []
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.suffix.lower() not in exts:

@@ -1,9 +1,10 @@
-# Andromeda · 30 Aralık 2026 · 1.6.0
+# Andromeda · 30 Aralık 2026 · 1.7.0
 
 Ege ile Türkçe konuş. Bu dosya yerel projenin giriş noktasıdır. Her çalışma sonunda yapılanı, testleri ve sıradaki işi buraya, kalıcı kararları `KARARLAR.txt` sonuna ekle. Sohbet geçmişini varsayma. Yalnız bu projeyle ilgili dosyalara dokun.
 
 ## Durum
-- Etkin Windows proje klasörü `Andromeda-1.3`, sürüm **1.6.0**, Python 3.12, yerel port `18770` (`.state/agy.exe` yerel kopyası mevcut). Windows Arama kısayolu (`Andromeda`) doğrudan `1.6.0` sürümünü açar. Eski sürümler (`Andromeda` 0.8 port `18766` ve `Andromeda-0.9` 1.2.0 port `18769`) korunur. Yeni sürümlerde yerelde ek ZIP üretilmez; her önemli sürüm gizlilik taramasıyla GitHub’a (`egedemirci8883-alt/Andromeda`) kaydedilir (`v1.6.0` yayımlandı). `.state` ve kişisel oturum verilerine dokunulmaz.
+- Etkin Windows proje klasörü `Andromeda-1.3`, sürüm **1.7.0**, Python 3.12, yerel port `18770` (`.state/agy.exe` yerel kopyası mevcut). Windows Arama kısayolu (`Andromeda`) doğrudan `1.7.0` sürümünü açar. Eski sürümler (`Andromeda` 0.8 port `18766` ve `Andromeda-0.9` 1.2.0 port `18769`) korunur. Yeni sürümlerde yerelde ek ZIP üretilmez; her önemli sürüm gizlilik taramasıyla GitHub’a (`egedemirci8883-alt/Andromeda`) kaydedilir (`v1.7.0` yayımlandı). `.state` ve kişisel oturum verilerine dokunulmaz.
+- **1.7.0 Tamamlayıcı Optimizasyonlar:** Antigravity 2. abonelik havuzu (`3P · Claude Sonnet/Opus 5.5`, `useG1Credits=False`) canlı görünürlüğü ve Gemini `<%5` olduğunda sıfır ücretli otomatik yedekleme (`pool_failover`); `[alan/dil]` etiketli akıllı hafıza diyeti + `>4,5 KB` büyük sözleşme dilimleme (`compact.py`); gömülü C/C++/Rust/Go imza/struct damıtıcısı + `#include` Ego-Graph (`skeleton.py`); `AdaEdit` `<40` satır adaptif `FILE`/`PATCH` eşiği; `PLAN_JSON_SCHEMA` / `REVIEW_JSON_SCHEMA` çözücü kilitleri; `Token Autopsy` ve tersinir yerel test günlüğü (`inspect-test-log`).
 - **1.6.0 Sıfır İsraf 2.0 & Deterministik Güvenlik Kapıları ([RESEARCH-16.md](RESEARCH-16.md)):**
   - **Sıfır-Tokenlı `Hardfence` (`andromeda/hardfence.py`):** AST tabanlı `Slop-Gate` (`@skip`, boş test, `except: pass` ve `assert` silme engeli), görünmez Unicode `Cf` temizliği ve `RTK`/`pithio` tarzı test hata damıtıcısı (`distill_test_output`).
   - **Ego-Graph `RepoMap` + `Agentless` Fonksiyon Dilimleme (`andromeda/skeleton.py`) + Esnek Girintili `PATCH` (`andromeda/patcher.py`):** 1-hop/2-hop `import` yakınlığıyla iskelet sıralaması, onarımda yalnız hatalı fonksiyonun tam gövdesini gönderip kardeşleri `# [AST]` imzasına indirme (%60–85 onarım girdi tasarrufu) ve 3 aşamalı göreli girinti (`dedent`) yaması.
@@ -15,5 +16,5 @@ Ege ile Türkçe konuş. Bu dosya yerel projenin giriş noktasıdır. Her çalı
   - **[KervanGrid](KERVANGRID-10.md) (24 Python modülü, 1.716 test):** Yalnız Codex’ten **%42,73 daha hızlı**, **%34,85 daha az Codex tokenı**.
 
 ## Sıradaki adımlar
-- **86/86** çevrimdışı birim/entegrasyon testi geçiyor; yazılım (Python/JS) ve donanım (Verilog/FPGA) projelerinde üretime hazır.
+- **91/91** çevrimdışı birim/entegrasyon testi geçiyor; yazılım (Python/JS/C/C++) ve donanım (Verilog/FPGA) projelerinde üretime hazır.
 - Mevcut abonelikler dışında harcama yok: Google ek kredileri kapalı, ücretli API, otomatik ödeme ve onaysız `main` birleştirmesi yasak.

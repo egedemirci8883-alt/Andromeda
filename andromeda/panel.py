@@ -32,16 +32,19 @@ async def _read_quotas():
     res = await asyncio.gather(
         duo.availability(strict=False),
         duo.codex_quota(strict=False),
+        duo.secondary_availability(strict=False),
         return_exceptions=True,
     )
-    out = {"google": None, "codex": None, "errors": {}, "model": duo.MODEL}
-    for key, val in zip(("google", "codex"), res):
+    out = {"google": None, "codex": None, "google_3p": None, "errors": {}, "model": duo.MODEL}
+    for key, val in zip(("google", "codex"), res[:2]):
         if isinstance(val, Blocked):
             out["errors"][key] = str(val)
         elif isinstance(val, Exception):
             out["errors"][key] = "DUO_CHECK"
         else:
             out[key] = val
+    if isinstance(res[2], dict):
+        out["google_3p"] = res[2]
     return out
 
 
@@ -80,6 +83,8 @@ class Panel:
             out["Codex"] = quotas["codex"]
         if quotas.get("google"):
             out["Gemini"] = quotas["google"]
+        if quotas.get("google_3p"):
+            out["Antigravity3P"] = quotas["google_3p"]
         return out or None
 
     async def _execute_plan(self, plan, quota_before):
@@ -107,7 +112,7 @@ class Panel:
             quota_after = await self._snapshot_quotas()
             status = "MERGED" if res["ok"] else ("TEST_FAILED" if res["repair_targets"] else "PARTIAL")
             integrations_summary = [
-                {k: i.get(k) for k in ("agent", "status", "ok", "merged", "reason", "review_id", "reviewer", "output_tail")}
+                {k: i.get(k) for k in ("agent", "status", "ok", "merged", "reason", "review_id", "reviewer", "output_tail", "source_branch")}
                 for i in res["integrations"]
             ]
             self._last_context = {
@@ -123,6 +128,8 @@ class Panel:
                 "quotas": self._norm_quotas(quota_after or {}),
                 "repair_targets": {t["agent"]: t for t in res["repair_targets"]},
             }
+            est_tot = ((plan.get("token_estimate") or {}).get("combined_total"))
+            autopsy = orchestrator.compute_token_autopsy(res["telemetry"], estimated_total=est_tot)
             cur = await asyncio.to_thread(transact, self.root, {"op": "read", "id": plan["project_id"]})
             proj = cur.get("project")
             if proj:
@@ -141,6 +148,7 @@ class Panel:
                             "total_seconds": res["timing"]["total_seconds"],
                             "parallel_seconds": res["timing"]["parallel_seconds"],
                             "telemetry": res["telemetry"],
+                            "token_autopsy": autopsy,
                             "integrations": integrations_summary,
                             "quota_before": quota_before,
                             "quota_after": quota_after,
@@ -157,6 +165,7 @@ class Panel:
                 integration_branch=res.get("integration_branch", ""),
                 timing=res["timing"],
                 telemetry=res["telemetry"],
+                token_autopsy=autopsy,
                 reviews=res["reviews"],
                 integrations=integrations_summary,
                 quota_after=quota_after,
@@ -341,7 +350,10 @@ class Panel:
             quota_issues = []
 
             gq = quotas.get("google")
-            g_ok = bool(gq and gq.get("window", 0) >= 5 and gq.get("weekly", 0) >= 5)
+            g3p = quotas.get("google_3p")
+            g_ok = bool(gq and gq.get("window", 0) >= 5 and gq.get("weekly", 0) >= 5) or bool(
+                g3p and g3p.get("window", 0) >= 10 and g3p.get("weekly", 0) >= 10
+            )
             cq = quotas.get("codex")
             c_ok = bool(cq and not cq.get("low") and min(cq.get("window", 0), cq.get("weekly", 0)) >= 10)
 
@@ -574,6 +586,17 @@ class Panel:
                         },
                     )
             return res
+        if op == "inspect-test-log":
+            import re as _re
+
+            branch = (data.get("branch") or "").strip()
+            if not branch:
+                raise Blocked("BAD_INPUT")
+            slug = _re.sub(r"[^A-Za-z0-9_.-]+", "_", branch).strip("_")[:90] or "latest"
+            log_file = STATE / "test_logs" / f"{slug}.log"
+            if not log_file.is_file():
+                return {"branch": branch, "found": False, "text": ""}
+            return {"branch": branch, "found": True, "text": log_file.read_text(encoding="utf-8", errors="replace")}
         if op == "open-folder":
             from .studio import transact
             from .worktree import inspect_repo

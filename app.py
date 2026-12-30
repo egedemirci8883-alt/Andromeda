@@ -39,15 +39,18 @@ async def doctor():
     except Blocked as exc:
         info["gemini"]["error"] = str(exc)
 
-    q_google, q_codex = await asyncio.gather(
+    q_google, q_codex, q_3p = await asyncio.gather(
         duo.availability(strict=False),
         duo.codex_quota(strict=False),
+        duo.secondary_availability(strict=False),
         return_exceptions=True,
     )
     if isinstance(q_google, dict):
         info["gemini"]["quota"] = q_google
     else:
         info["gemini"]["quota_error"] = str(q_google) if isinstance(q_google, Blocked) else type(q_google).__name__
+    if isinstance(q_3p, dict):
+        info["gemini"]["secondary_pool_claude_5_5"] = q_3p
 
     if isinstance(q_codex, dict):
         info["codex"]["quota"] = q_codex

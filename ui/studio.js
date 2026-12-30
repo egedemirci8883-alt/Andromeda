@@ -19,7 +19,12 @@ const modelOptions={
   ['gemini-4-neon-high','Gemini Neon (High)'],
   ['gemini-4-carbon-low','Gemini Carbon (Low)'],
   ['gemini-4-carbon-medium','Gemini Carbon (Medium)'],
-  ['gemini-4-carbon-high','Gemini Carbon (High)']
+  ['gemini-4-carbon-high','Gemini Carbon (High)'],
+  ['claude-sonnet-5-5-low','Antigravity · Claude Sonnet 5.5 (Low · 2. Havuz)'],
+  ['claude-sonnet-5-5-medium','Antigravity · Claude Sonnet 5.5 (Medium · 2. Havuz)'],
+  ['claude-sonnet-5-5-high','Antigravity · Claude Sonnet 5.5 (High · 2. Havuz)'],
+  ['claude-opus-5-5-low','Antigravity · Claude Opus 5.5 (Low · 2. Havuz)'],
+  ['claude-opus-5-5-medium','Antigravity · Claude Opus 5.5 (Medium · 2. Havuz)']
  ],
  Codex:[
   ['auto','Otomatik (en az token)'],
@@ -105,6 +110,7 @@ function quotaPayload(){
  const out={};
  if(quotas.Codex)out.Codex={window:quotas.Codex.window,weekly:quotas.Codex.weekly};
  if(quotas.Gemini)out.Gemini={window:quotas.Gemini.window,weekly:quotas.Gemini.weekly};
+ if(quotas.Antigravity3P)out.Antigravity3P={window:quotas.Antigravity3P.window,weekly:quotas.Antigravity3P.weekly};
  return Object.keys(out).length?out:undefined
 }
 async function api(data,path='studio'){
@@ -289,6 +295,13 @@ async function inspectBranch(branch=''){
   if(info.truncated)fields.append(el('small','hold','Fark 40 KB sınırında kısaltıldı. Tamamı için klasörü açabilirsin.'));
  },async()=>{},'Kapat',true)
 }
+async function inspectTestLog(branch){
+ const info=await api({branch},'inspect-test-log');
+ modal('Tam Test Günlüğü (Tersinir Yerel Kayıt) · '+branch,()=>{
+  fields.append(el('small','','LLM’e yalnız damıtılmış hata özeti gönderilir; tam ham test çıktısı sıfır tokenla yerelde saklanır.'));
+  fields.append(el('pre','diff',info.found?(info.text||'Boş çıktı.'):'Bu dal için kayıtlı test çıktısı bulunamadı.'));
+ },async()=>{},'Kapat',true)
+}
 async function openPromote(branch=''){
  const prev=await api({project_id:project.id,branch},'promote-preview');
  modal('Onay · Ana Dala ('+prev.base_branch+') Aktar',()=>{
@@ -327,7 +340,7 @@ async function pollLive(){
   liveRun=r.run;
   if(liveRun?.quota_after){
    quotas={
-    Codex:liveRun.quota_after.codex,Gemini:liveRun.quota_after.google,
+    Codex:liveRun.quota_after.codex,Gemini:liveRun.quota_after.google,Antigravity3P:liveRun.quota_after.google_3p,
     Codex_err:liveRun.quota_after.errors?.codex,Gemini_err:liveRun.quota_after.errors?.google
    }
   }
@@ -427,7 +440,8 @@ function card(name){
  const liveAg=liveRun?.agents?.[name],liveTel=liveRun?.telemetry?.[name];
  const focus=tasks.find(t=>t.state==='doing')||tasks.find(t=>t.state==='review')||tasks.find(t=>t.state==='todo'&&!t.blocked);
  const q=quotas[name],qErr=quotas[name+'_err'];
- const qText=q?('Kalan kota · 5 saat %'+q.window+' · Haftalık %'+q.weekly+(q.low?' · DÜŞÜK':'')):qErr?(errors[qErr]||qErr):'Kota sorgulanmadı';
+ const p3=(name==='Gemini'&&quotas.Antigravity3P)?(' · 2. Havuz %'+quotas.Antigravity3P.window+'/%'+quotas.Antigravity3P.weekly):'';
+ const qText=q?('Kalan kota · 5 saat %'+q.window+' · Haftalık %'+q.weekly+p3+(q.low?' · DÜŞÜK':'')):qErr?(errors[qErr]||qErr):'Kota sorgulanmadı';
  const tel=liveAg?.tokens||liveTel;
  const tokLine=tel?.total_tokens?('Son koşu: '+tel.total_tokens.toLocaleString('tr-TR')+' token'+(tel.review_tokens?' (inceleme '+tel.review_tokens.toLocaleString('tr-TR')+')':'')+(liveAg?.seconds?' · '+liveAg.seconds+' sn':'')):'';
  const statusLine=liveAg&&(liveAg.status==='running'||liveAg.status==='repairing')?('● Canlı çalışıyor · T'+liveAg.task_id+' · '+(liveRun.elapsed_seconds||0)+' sn'):active?active.ref+' aktif · T'+active.task+' · '+active.branch:focus?states[focus.state]+' · '+focus.title:tasks.some(t=>t.blocked)?'Bağımlılık bekleniyor':'Aktif görev yok';
@@ -471,9 +485,10 @@ function liveRunnerBox(p){
  b.append(el('p','',cfg.repo_path?('Depo: '+cfg.repo_path+' · Test: '+(presetLabels[cfg.test_preset]||cfg.test_preset)+' · Mod: '+modeShort):'Henüz Git deposu ayarlanmadı. Çalıştırmak için yerel bir Git depo kökü ekle.'));
  const tok=p.metrics?.tokens;
  if(tok&&p.metrics.live_runs>0){
+  const savedTxt=tok.cached_saved_total?('  |  Önbellek kazancı: '+tok.cached_saved_total.toLocaleString('tr-TR')+' token'):'';
   b.append(box('item',
-   box('row',el('small','tag','Proje toplam canlı tüketimi'),el('small','',p.metrics.live_runs+' koşu')),
-   el('p','','Codex: '+tok.codex_total.toLocaleString('tr-TR')+' toplam ('+tok.codex_net.toLocaleString('tr-TR')+' net · '+tok.codex_output.toLocaleString('tr-TR')+' çıktı)  |  Gemini: '+tok.gemini_total.toLocaleString('tr-TR')+' toplam ('+tok.gemini_output.toLocaleString('tr-TR')+' çıktı'+(tok.gemini_thinking?' · '+tok.gemini_thinking.toLocaleString('tr-TR')+' düşünme':'')+')')
+   box('row',el('small','tag','Proje toplam canlı tüketimi · Token Otopsisi'),el('small','',p.metrics.live_runs+' koşu')),
+   el('p','','Codex: '+tok.codex_total.toLocaleString('tr-TR')+' toplam ('+tok.codex_net.toLocaleString('tr-TR')+' net · '+tok.codex_output.toLocaleString('tr-TR')+' çıktı)  |  Gemini: '+tok.gemini_total.toLocaleString('tr-TR')+' toplam ('+tok.gemini_output.toLocaleString('tr-TR')+' çıktı'+(tok.gemini_thinking?' · '+tok.gemini_thinking.toLocaleString('tr-TR')+' düşünme':'')+')'+savedTxt)
   ))
  }
  if(liveRun&&liveRun.project_id===p.id){
@@ -492,9 +507,16 @@ function liveRunnerBox(p){
   for(const rev of liveRun.reviews||[]){
    r.append(el('p',rev.verdict==='APPROVE'?'good':'hold',rev.reviewer+' → '+rev.author+' · '+rev.verdict+' · '+rev.summary))
   }
+  if(liveRun.token_autopsy){
+   const au=liveRun.token_autopsy;
+   const dTxt=au.delta_vs_estimate!==null&&au.delta_vs_estimate!==undefined?(' · Tahmin Δ '+(au.delta_vs_estimate>0?'+':'')+au.delta_vs_estimate.toLocaleString('tr-TR')):'';
+   r.append(el('small','tag','Token Otopsisi: Net '+(au.net_total||0).toLocaleString('tr-TR')+' · Önbellek kazancı '+(au.cached_saved_tokens||0).toLocaleString('tr-TR')+' · Düşünme oranı %'+(au.thinking_pct||0)+dTxt));
+  }
   if(liveRun.integrations?.length){
    for(const ig of liveRun.integrations){
-    r.append(el('small',ig.ok?'good':'hold',ig.agent+' entegrasyon: '+ig.status+(ig.reviewer?' · inceleyen '+ig.reviewer:'')))
+    const row=box('line',el('small',ig.ok?'good':'hold',ig.agent+' entegrasyon: '+ig.status+(ig.reviewer?' · inceleyen '+ig.reviewer:'')));
+    if(ig.source_branch)row.append(btn('Test günlüğü',()=>inspectTestLog(ig.source_branch),'tiny'));
+    r.append(row)
    }
   }
   if(liveRun.error)r.append(el('p','hold','Hata: '+(errors[liveRun.error]||liveRun.error)));
@@ -685,7 +707,7 @@ $('#quota').onclick=async e=>{
  const b=e.currentTarget;b.disabled=true;b.textContent='Sorgulanıyor…';
  try{
   const r=await api({},'duo-quota');
-  quotas={Codex:r.codex,Gemini:r.google,Codex_err:r.errors?.codex,Gemini_err:r.errors?.google};
+  quotas={Codex:r.codex,Gemini:r.google,Antigravity3P:r.google_3p,Codex_err:r.errors?.codex,Gemini_err:r.errors?.google};
   if(project)await load({id:project.id});
   else render();
   if(r.errors?.codex||r.errors?.google)toast(errors[r.errors.codex||r.errors.google]||'Kısmi kota yanıtı alındı.');

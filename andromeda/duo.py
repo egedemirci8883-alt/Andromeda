@@ -170,9 +170,44 @@ def remaining(data: dict, *, strict: bool = True) -> dict:
     return out
 
 
+def secondary_remaining(data: dict, *, strict: bool = False) -> dict | None:
+    """Parse Antigravity's independent 2nd subscription quota pool (Claude / 3P models)."""
+    values: dict[str, int] = {}
+    for key, value in re.findall(
+        r"(?m)^Claude and GPT models\t(Weekly|Five Hour) Limit Remaining\t([0-9]{1,3})%(?:\t|$)",
+        str(data.get("response", "")),
+    ):
+        values[key] = int(value)
+    if len(values) != 2 or not all(0 <= v <= 100 for v in values.values()):
+        if strict:
+            raise Blocked("AGY_QUOTA")
+        return None
+    low = any(v < 5 for v in values.values())
+    if strict and low:
+        raise Blocked("AGY_QUOTA")
+    out: dict = dict(weekly=values["Weekly"], window=values["Five Hour"])
+    if not strict:
+        out["low"] = low
+    return out
+
+
 async def availability(*, strict: bool = True) -> dict:
     await asyncio.to_thread(checked)
     return remaining(await invoke(["usage", "--json"], 25), strict=strict)
+
+
+async def secondary_availability(*, strict: bool = False) -> dict | None:
+    await asyncio.to_thread(checked)
+    return secondary_remaining(await invoke(["usage", "--json"], 25), strict=strict)
+
+
+async def availability_for_model(model: str = MODEL, *, strict: bool = True) -> dict:
+    if model.startswith("claude-"):
+        q = await secondary_availability(strict=strict)
+        if q is None:
+            raise Blocked("AGY_QUOTA")
+        return q
+    return await availability(strict=strict)
 
 
 def validate(text: str, *, max_len: int = 8500) -> None:
@@ -194,7 +229,7 @@ async def ask(
     json_schema: dict | str | None = None,
 ) -> dict:
     validate(text, max_len=max_len)
-    quota = await availability(strict=True)
+    quota = await availability_for_model(model, strict=True)
     started = time.monotonic()
     data = await invoke(
         arguments(text, model=model, effort=effort, conversation_id=conversation_id, json_schema=json_schema),

@@ -102,3 +102,14 @@ Bu belge, **Andromeda 1.6.0** geliştirilirken taranan **2024–2026 akademik ma
 1. **Sıfır Overfitting Kanıtı:** Geliştirici sohbetin hiç görmediği bir alanda ve iki ayrı bağımsız sohbetin yazdığı şartname/test paketinde dahi Andromeda 1.6.0 ilk kör denemede **16/16 (%100)** tam puan aldı.
 2. **Çift Taraflı Kota ve Token Tasarrufu:** Andromeda 1.6.0, Yalnız Codex’e göre **%30,85 daha az toplam Codex tokenı** (**%40,49 daha az net**, **%55,11 daha az çıktı tokenı**) ve Yalnız Gemini’ye göre **%40,67 daha az Gemini tokenı** (**%63,23 daha az düşünme**, **%57,61 daha az çıktı tokenı**) tüketti; her iki sağlayıcıda da 5 saatlik kota düşüşünü **`-%4`’ten `-%2`’ye (yarı yarıya)** indirdi.
 3. **Birleşik Tokenda Tekil Gemini’nin Altına İnme:** İki farklı ajanın paralel çalışmasına rağmen Andromeda 1.6.0’ın toplam birleşik tüketimi (`57.378` token, `26.461` çıktı), tek başına çalışan Yalnız Gemini’den (`64.119` token, `45.532` çıktı) **%10,51 daha düşük** gerçekleşti.
+
+---
+
+## 6. Andromeda 1.7.0 Tamamlayıcı Paket: Çift Kota Havuzu, Hafıza Diyeti, C/C++ İskeleti ve Token Otopsisi
+
+Araştırma ve açık kaynak taramasında belirlenen kalan 5 mühendislik katmanı `1.7.0` sürümünde devreye alındı:
+1. **Antigravity 2. Abonelik Havuzu (`3P · Claude Sonnet/Opus 5.5`) ve Otomatik Yedekleme (`duo.py`, `leadership.py`, `panel.py`):** `useG1Credits=False` kilidiyle sıfır ek ücretli çalışan 2. Antigravity havuzu (`Claude and GPT models`) canlı izlenir; Gemini 5 saatlik kotası `%5` altına indiğinde sistem durmak yerine otomatik `claude-sonnet-5-5-low`/`medium` havuzuna geçer (`pool_failover=True`).
+2. **Alan ve Dil Duyarlı Hafıza Diyeti + Büyük Sözleşme Dilimleme (`compact.py` — `nadimtuhin/claude-token-optimizer` & `arXiv:2502.02542` *OverThink*):** `[frontend]`, `[verilog]`, `[c/c++]`, `[python]` etiketli kurallar ilgisiz görevlere gönderilmez; `>4,5 KB` sözleşmelerde karşı ajanın uzun iç açıklamaları imzalar korunarak budanır.
+3. **Gömülü C / C++ / Rust / Go İskelet Damıtıcısı + `#include` Ego-Graph + `AdaEdit` `<40` Satır Eşiği (`skeleton.py`, `orchestrator.py`):** Donanım/gömülü C/C++ projeleri için `typedef/struct/enum/#define` ve fonksiyon prototipi damıtıcısı eklendi; `<40` satırlık küçük dosyalarda `SEARCH` çapa maliyeti yerine `=== FILE ===`, büyük dosyalarda `=== PATCH ===` seçilir.
+4. **Doğrudan `--json-schema` / `--output-schema` Bağlantısı (`planner.py`, `peer.py`):** Planlama ve çapraz incelemede çözücü seviyesi şema zorlaması etkinleştirildi.
+5. **`Token Autopsy` ve Tersinir Yerel Test Günlüğü (`hardfence` + `ultraswarm v3.6` + `pithio`):** Gerçek önbellek kazancı, düşünme yüzdesi ve tahmin sapması (Δ) arayüzde raporlanır; sıkıştırılan test çıktılarının tam hali `.state/test_logs/` üzerinden sıfır tokenla görüntülenir.

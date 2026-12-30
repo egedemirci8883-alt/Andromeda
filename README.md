@@ -1,6 +1,6 @@
-# Andromeda 1.6.0 · Sıfır İsraf 2.0 Motorlu Codex ve Gemini Mühendislik Merkezi
+# Andromeda 1.7.0 · Çift Havuzlu & Sıfır İsraf 2.0 Motorlu Codex + Antigravity Mühendislik Merkezi
 
-Andromeda 1.6, **Codex** ve **Gemini (Antigravity)** aboneliklerini ek ücretli API veya ek kredi olmadan, yerel **Proje Merkezi** (`127.0.0.1:18770`) üzerinden **Sıfır İsraf 2.0 Motoru** ve **Deterministik Güvenlik Kapıları (`Hardfence`)** ile birleştirir: doğal dille tek dalga 2 blok planlama, **Ego-Graph AST/Verilog İskelet Damıtıcısı**, **`Agentless` Fonksiyon-Seviyesi Onarım Dilimleme**, **Girinti-Toleranslı Cerrahi `=== PATCH ===` protokolü**, **Sıfır-Tokenlı `Slop-Gate` & `RTK` Test Damıtıcısı**, **Sabit Önek KV-Cache sıralaması**, **Öz-Kalibrasyonlu Token Tahmini**, ayrı **Git Worktree** alanları ve açık onaylı **`main`’e aktarım** sunar.
+Andromeda 1.7, **Codex** ve **Google Antigravity (Gemini 4 + 2. Havuz Claude 5.5)** aboneliklerini ek ücretli API veya ek kredi olmadan (`useG1Credits=False`), yerel **Proje Merkezi** (`127.0.0.1:18770`) üzerinden **Sıfır İsraf 2.0 Motoru** ve **Deterministik Güvenlik Kapıları (`Hardfence`)** ile birleştirir.
 
 > Eski 0.1–0.8 dönemindeki Ollama/Qwen, NVIDIA, Cline ve OpenCode Free modülleri 1.0.0’da çıkarılmıştır (arşiv olarak `v0.9.5` etiketinde ve 0.8 klasöründe korunur).
 
@@ -19,7 +19,7 @@ Andromeda 1.6, **Codex** ve **Gemini (Antigravity)** aboneliklerini ek ücretli 
 ## Çalıştırma ve Doğrulama (Windows · Python 3.12)
 - Masaüstü arayüzü: `Andromeda.pyw` (veya Windows Arama’da **Andromeda**).
 - Sistem sağlığı ve kota kontrolü: `Andromeda.cmd doctor`
-- Çevrimdışı birim ve geçici Git depo testleri: `Andromeda.cmd test` (**86 test**)
+- Çevrimdışı birim ve geçici Git depo testleri: `Andromeda.cmd test` (**91 test**)
 
 ## Ölçüm Raporları ve Kayıtlar
 - [Andromeda 1.6.0 Literatür Taraması, Açık Kaynak Kaynakçası ve TitanDB 3’lü Veritabanı Karşılaştırması](RESEARCH-16.md)

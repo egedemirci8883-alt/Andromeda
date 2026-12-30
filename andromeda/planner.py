@@ -33,6 +33,54 @@ from .worktree import _hidden_subprocess_kwargs, ensure_safe_path, inspect_repo,
 
 DEFAULT_REPOS_ROOT = Path.home() / ".gemini" / "antigravity" / "scratch"
 PLANNER_MODEL = "gemini-4-hydrogen-medium"
+PLAN_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "project_name": {"type": "string"},
+        "goal": {"type": "string"},
+        "repo_name": {"type": "string"},
+        "package_name": {"type": "string"},
+        "test_preset": {"type": "string"},
+        "global_notes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"kind": {"type": "string"}, "text": {"type": "string"}},
+                "required": ["kind", "text"],
+                "additionalProperties": False,
+            },
+        },
+        "project_notes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"kind": {"type": "string"}, "text": {"type": "string"}},
+                "required": ["kind", "text"],
+                "additionalProperties": False,
+            },
+        },
+        "tasks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "owner": {"type": "string"},
+                    "domain": {"type": "string"},
+                    "difficulty": {"type": "string"},
+                    "weight": {"type": "integer"},
+                    "deps": {"type": "array", "items": {"type": "integer"}},
+                    "files": {"type": "array", "items": {"type": "string"}},
+                    "criteria": {"type": "string"},
+                },
+                "required": ["title", "owner", "domain", "difficulty", "weight", "deps", "files", "criteria"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["project_name", "goal", "repo_name", "package_name", "test_preset", "global_notes", "project_notes", "tasks"],
+    "additionalProperties": False,
+}
 _REPO_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,48}$")
 _PKG_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 _PYTHON_PRESETS = frozenset({"unittest", "pytest", "py_compile"})
@@ -309,12 +357,23 @@ def draft_plan(
         planner_used = raw.get("model") or PLANNER_MODEL
     else:
         g_q = (quotas or {}).get("Gemini")
+        g3p_q = (quotas or {}).get("Antigravity3P")
         g_low = isinstance(g_q, dict) and min(g_q.get("window", 100), g_q.get("weekly", 100)) < 5
+        g3p_ok = isinstance(g3p_q, dict) and min(g3p_q.get("window", 0), g3p_q.get("weekly", 0)) >= 10
         if not g_low:
-            raw = asyncio.run(duo.ask(prompt, timeout=120, max_len=16000, max_reply=40000, model=PLANNER_MODEL))
+            raw = asyncio.run(
+                duo.ask(prompt, timeout=120, max_len=16000, max_reply=40000, model=PLANNER_MODEL, json_schema=PLAN_JSON_SCHEMA)
+            )
             planner_used = PLANNER_MODEL
+        elif g3p_ok:
+            raw = asyncio.run(
+                duo.ask(prompt, timeout=120, max_len=16000, max_reply=40000, model="claude-sonnet-5-5-low", json_schema=PLAN_JSON_SCHEMA)
+            )
+            planner_used = "claude-sonnet-5-5-low"
         else:
-            raw = asyncio.run(bridge.run_codex(prompt, timeout=120, reasoning_effort="low"))
+            raw = asyncio.run(
+                bridge.run_codex(prompt, timeout=120, reasoning_effort="low", output_schema=PLAN_JSON_SCHEMA)
+            )
             planner_used = "Codex (low)"
 
     plan = parse_plan_json(raw.get("text", ""), quotas=quotas, existing_project=existing_project)
